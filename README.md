@@ -38,7 +38,31 @@ PORT=9000 node scripts/serve.mjs
 
 アプリ本体は HTML / CSS / JavaScript のみで、Python やサーバーサイド処理は不要です。ビルド工程もありません。
 
-Cloudflare Workers の静的配信では、リポジトリ直下の `index.html` / `styles.css` / `js/` をそのまま配信対象にしてください。Worker Build の設定が特定の assets ディレクトリを要求する場合は、そのディレクトリに合わせて配置します。
+Cloudflare Workers への配信は下記「デプロイ」を参照してください。
+
+## デプロイ
+
+Cloudflare Workers の静的アセットとして `shoot-call-trainer.usbharu.dev` に配信します。
+
+初回のみ:
+
+```sh
+pnpm install
+pnpm exec cf auth login
+```
+
+デプロイ:
+
+```sh
+pnpm run deploy
+```
+
+`pnpm run deploy` は `scripts/prepare-deploy.mjs` で公開用の `dist/` を作り、`cf deploy ./dist` を実行します。`cloudflare.config.ts` に Worker 名とカスタムドメインを定義しています。
+
+- 公開URL: https://shoot-call-trainer.usbharu.dev/
+- Worker: `shoot-call-trainer`
+- アセットのみ（Worker スクリプトなし）
+- `dist/` と `.cloudflare/` は生成物のため Git 管理外
 
 ## 使い方
 
@@ -148,6 +172,10 @@ js/
 tests.html
 tests.js
 scripts/serve.mjs
+scripts/prepare-deploy.mjs
+cloudflare.config.ts
+package.json
+pnpm-lock.yaml
 ```
 
 ## 準拠・参考

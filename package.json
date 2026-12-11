@@ -1,0 +1,12 @@
+{
+  "name": "shoot-call-trainer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "node scripts/prepare-deploy.mjs && cf deploy ./dist"
+  },
+  "devDependencies": {
+    "cf": "1.0.0"
+  }
+}
