@@ -165,12 +165,48 @@ try {
         !scenario.groups.some((group) => scenario.otherFlightMessage.text.includes(group.name)),
         scenario.otherFlightMessage.text,
       );
+      const expectedKinds = scenario.sort
+        ? 'picture-request,picture,targeted,flight-update,target,sort,sorted,sort'
+        : 'picture-request,picture,targeted,flight-update,target';
       check(
         `scenario ${seed} ${difficulty} radio sequence`,
-        scenario.radioSequence.map((message) => message.kind).join(',') ===
-          'picture-request,picture,targeted,flight-update,target',
+        scenario.radioSequence.map((message) => message.kind).join(',') === expectedKinds,
         scenario.radioSequence.map((message) => message.kind).join(','),
       );
+      if (scenario.sort) {
+        const sortTarget = scenario.groups.find(
+          (group) => group.id === scenario.sort.targetGroupId,
+        );
+        check(
+          `scenario ${seed} ${difficulty} SORT target has two contacts`,
+          sortTarget?.contacts === 2,
+          String(sortTarget?.contacts),
+        );
+        check(
+          `scenario ${seed} ${difficulty} SORT acknowledgment`,
+          scenario.sortAck?.text ===
+            `${scenario.callsign}, SORTED ${scenario.sort.playerSide}, ${scenario.sort.targetName}.`,
+          scenario.sortAck?.text,
+        );
+        check(
+          `scenario ${seed} ${difficulty} SORT element sides differ`,
+          scenario.sort.playerSide !== scenario.sort.otherSide,
+          `${scenario.sort.playerSide}/${scenario.sort.otherSide}`,
+        );
+        const targetAnswer = scenario.answers[scenario.c2TargetGroupId];
+        check(
+          `scenario ${seed} ${difficulty} FOX 3 stays plain`,
+          !targetAnswer.text.includes('SORTED'),
+          targetAnswer.text,
+        );
+        check(
+          `scenario ${seed} ${difficulty} combined call carries SORTED`,
+          targetAnswer.combinedText.includes(
+            `FOX 3 SORTED ${scenario.sort.playerSide},`,
+          ),
+          targetAnswer.combinedText,
+        );
+      }
 
       const { trackMode, commonTrack } = resolveTrackMode(scenario.groups);
       checkEqual(
@@ -334,6 +370,53 @@ try {
     noTraffic.c2TargetGroupId === withTraffic.c2TargetGroupId &&
       JSON.stringify(noTraffic.groups) === JSON.stringify(withTraffic.groups),
     'scenario changed when the other flight was disabled',
+  );
+
+  const sorted = createScenario({ seed: 1234, difficulty: 'EASY', sortPattern: 'on' });
+  check('SORT pattern can be forced on', Boolean(sorted.sort));
+  check(
+    'SORT target has two contacts',
+    sorted.groups.find((group) => group.id === sorted.c2TargetGroupId)?.contacts === 2,
+  );
+  check(
+    'SORT comms are present in order',
+    sorted.sortMessages.map((message) => message.kind).join(',') === 'sort,sorted,sort',
+    sorted.sortMessages.map((message) => message.kind).join(','),
+  );
+  check(
+    'SORT ack and plain FOX 3 are separate',
+    sorted.sortAck?.text ===
+      `${sorted.callsign}, SORTED ${sorted.sort.playerSide}, ${sorted.sort.targetName}.` &&
+      !sorted.answers[sorted.c2TargetGroupId].text.includes('SORTED'),
+    sorted.sortAck?.text,
+  );
+
+  const sortedNoTraffic = createScenario({
+    seed: 2,
+    difficulty: 'EASY',
+    sortPattern: 'on',
+    otherFlightEnabled: false,
+  });
+  check(
+    'SORT without the other flight keeps seven transmissions',
+    sortedNoTraffic.radioSequence.map((message) => message.kind).join(',') ===
+      'picture-request,picture,targeted,target,sort,sorted,sort',
+    sortedNoTraffic.radioSequence.map((message) => message.kind).join(','),
+  );
+  check(
+    'SORT without the other flight validates',
+    validateC2Communications(sortedNoTraffic).ok,
+    validateC2Communications(sortedNoTraffic).errors.join(' / '),
+  );
+
+  const unsorted = createScenario({ seed: 1234, difficulty: 'EASY', sortPattern: 'off' });
+  check(
+    'SORT pattern can be forced off',
+    unsorted.sort === null && unsorted.sortAck === null && unsorted.sortMessages.length === 0,
+  );
+  check(
+    'unsorted radio sequence has no SORT',
+    !unsorted.radioSequence.some((message) => message.kind === 'sort' || message.kind === 'sorted'),
   );
 
   // Summary ---------------------------------------------------------------

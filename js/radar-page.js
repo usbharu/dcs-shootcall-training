@@ -38,6 +38,7 @@ export class RadarPage {
       scenario: null,
       selectedGroupId: null,
       highlight: null,
+      expanded: false,
     };
     this.hoverGroupId = null;
     this.tdc = null;
@@ -78,6 +79,10 @@ export class RadarPage {
   currentTdc() {
     const scenario = this.scenario();
     if (!scenario) return null;
+    if (this.state.expanded) {
+      const selected = this.selectedGroup();
+      if (selected) return { x: selected.x, y: selected.y };
+    }
     if (!this.tdc) this.tdc = this.defaultTdc(scenario);
     return this.tdc;
   }
@@ -126,9 +131,49 @@ export class RadarPage {
     };
   }
 
+  expandedView(selected) {
+    const scenario = this.scenario();
+    if (!scenario || !selected) return null;
+    const polar = cartesianToPolar(
+      selected.x - scenario.ownship.x,
+      selected.y - scenario.ownship.y,
+    );
+    let rangeStart = Math.max(0, polar.range - 5);
+    let rangeEnd = rangeStart + 10;
+    if (rangeEnd > MAX_RANGE_NM) {
+      rangeEnd = MAX_RANGE_NM;
+      rangeStart = rangeEnd - 10;
+    }
+    return {
+      centerBearing: polar.bearing,
+      centerRange: polar.range,
+      rangeStart,
+      rangeEnd,
+      azimuthHalf: 10,
+    };
+  }
+
   toScreenPoint(world) {
     const scenario = this.scenario();
     if (!scenario || !this.layout) return { x: 0, y: 0, rel: 0, range: 0 };
+    if (this.state.expanded) {
+      const selected = this.selectedGroup();
+      const view = this.expandedView(selected);
+      if (view) {
+        const { cx, xHalf, bottom, regionTop } = this.layout;
+        const polar = cartesianToPolar(
+          world.x - scenario.ownship.x,
+          world.y - scenario.ownship.y,
+        );
+        const rel = angleDelta(polar.bearing, view.centerBearing);
+        const x = cx + (rel / view.azimuthHalf) * xHalf;
+        const y =
+          bottom -
+          ((polar.range - view.rangeStart) / (view.rangeEnd - view.rangeStart)) *
+            (bottom - regionTop);
+        return { x, y, rel, range: polar.range };
+      }
+    }
     const { cx, xHalf, bottom, yScale, regionTop } = this.layout;
     const polar = cartesianToPolar(world.x - scenario.ownship.x, world.y - scenario.ownship.y);
     const rel = angleDelta(polar.bearing, scenario.ownship.heading);
@@ -148,6 +193,7 @@ export class RadarPage {
   toWorldFromScreen(screenX, screenY) {
     const scenario = this.scenario();
     if (!scenario || !this.layout) return null;
+    if (this.state.expanded) return null;
     const { cx, left, right, bottom, regionTop, xHalf, yScale } = this.layout;
     if (screenX < left || screenX > right || screenY < regionTop || screenY > bottom) {
       return null;
@@ -216,6 +262,15 @@ export class RadarPage {
         this.onHoverGroup(nextHover);
         changed = true;
       }
+      if (this.state.expanded) {
+        if (hit) {
+          this.tdc = { x: hit.x, y: hit.y };
+          changed = true;
+        }
+        this.canvas.style.cursor = hit ? 'pointer' : 'default';
+        if (changed) this.requestRender();
+        return;
+      }
       if (hit) {
         this.tdc = { x: hit.x, y: hit.y };
         changed = true;
@@ -249,6 +304,7 @@ export class RadarPage {
         this.requestRender();
         return;
       }
+      if (this.state.expanded) return;
       const point = this.eventPoint(event);
       const world = this.toWorldFromScreen(point.x, point.y);
       if (world) {
@@ -316,8 +372,13 @@ export class RadarPage {
       return;
     }
 
-    const { cx, left, right, top, bottom, regionTop, xHalf, yScale, aotHeight, unit: u } = layout;
     const selected = this.selectedGroup();
+    if (this.state.expanded && selected) {
+      this.renderExpanded(ctx, layout, scenario, selected, compact);
+      return;
+    }
+
+    const { cx, left, right, top, bottom, regionTop, xHalf, yScale, aotHeight, unit: u } = layout;
     const tdc = this.currentTdc();
     const tdcPos = tdc ? this.toScreenPoint(tdc) : null;
 
@@ -571,7 +632,162 @@ export class RadarPage {
     });
   }
 
-  renderTopAndBottom(ctx, layout, scenario, selected, compact = false) {
+  renderExpanded(ctx, layout, scenario, selected, compact) {
+    const { cx, left, right, top, bottom, regionTop, xHalf, unit: u } = layout;
+    const view = this.expandedView(selected);
+    if (!view) return;
+
+    ctx.save();
+    ctx.strokeStyle = COLORS.greenFaint;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(left + 0.5, top + 0.5, right - left - 1, bottom - top - 1);
+    ctx.beginPath();
+    ctx.moveTo(left, regionTop);
+    ctx.lineTo(right, regionTop);
+    ctx.strokeStyle = COLORS.greenDim;
+    ctx.stroke();
+    ctx.restore();
+
+    text(ctx, 'AOT', left + 5 * u, top + layout.aotHeight / 2, {
+      size: compact ? 8.5 : 8.5 * u,
+      color: COLORS.greenDim,
+    });
+
+    for (let range = Math.ceil(view.rangeStart / 2) * 2; range < view.rangeEnd; range += 2) {
+      if (range <= 0) continue;
+      const y =
+        bottom -
+        ((range - view.rangeStart) / (view.rangeEnd - view.rangeStart)) *
+          (bottom - regionTop);
+      line(ctx, left, y, right, y, {
+        color: COLORS.greenFaint,
+        width: 1,
+        alpha: 0.22,
+        dash: [2 * u, 5 * u],
+      });
+      line(ctx, left, y, left + 7 * u, y, {
+        color: COLORS.greenDim,
+        width: 1,
+      });
+      text(ctx, String(range), left - 5 * u, y, {
+        size: compact ? 10 : 10 * u,
+        color: COLORS.greenDim,
+        align: 'right',
+      });
+    }
+
+    for (const offset of [-10, -5, 5, 10]) {
+      const x = cx + (offset / view.azimuthHalf) * xHalf;
+      line(ctx, x, top, x, top + 6 * u, {
+        color: COLORS.greenDim,
+        width: 1,
+      });
+      line(ctx, x, bottom - 6 * u, x, bottom, {
+        color: COLORS.greenDim,
+        width: 1,
+      });
+      text(ctx, String(Math.abs(offset)), x, top - 7 * u, {
+        size: compact ? 9.5 : 9.5 * u,
+        color: COLORS.greenDim,
+        align: 'center',
+      });
+    }
+
+    line(ctx, cx, bottom, cx, regionTop, {
+      color: COLORS.greenFaint,
+      width: 1,
+      alpha: 0.18,
+      dash: [3 * u, 6 * u],
+    });
+
+    const sort = scenario.sort?.targetGroupId === selected.id ? scenario.sort : null;
+    if (sort) {
+      text(ctx, `EXP  SORT ${sort.playerSide}`, left + 7 * u, bottom - 8 * u, {
+        size: compact ? 10 : 9.5 * u,
+        color: COLORS.greenBright,
+      });
+    } else {
+      text(ctx, 'EXP  10 NM', left + 7 * u, bottom - 8 * u, {
+        size: compact ? 10 : 9.5 * u,
+        color: COLORS.greenBright,
+      });
+    }
+
+    for (const group of scenario.groups) {
+      const pos = this.toScreen(group);
+      if (pos.x < left - 20 * u || pos.x > right + 20 * u) continue;
+      if (pos.y < regionTop - 20 * u || pos.y > bottom + 20 * u) continue;
+      const isSelected = group.id === this.state.selectedGroupId;
+      const isHover = group.id === this.hoverGroupId;
+      const stemAngle = normalizeDeg(group.heading - group.bearingFromOwn) * DEG;
+      vectorStem(ctx, pos.x, pos.y, stemAngle, 12 * u, {
+        color: COLORS.red,
+        width: 1.2 * u,
+        alpha: isSelected ? 0.95 : 0.7,
+      });
+      drawHafu(ctx, pos.x, pos.y, {
+        size: 8 * u,
+        selected: isSelected,
+        hover: isHover,
+        unit: u,
+      });
+      if (isSelected || isHover) {
+        const labelSize = compact ? 11 : 10.5 * u;
+        const labelGap = compact ? 18 : 15 * u;
+        text(ctx, formatAltitudeHafu(group.alt), pos.x - labelGap, pos.y, {
+          size: labelSize,
+          color: COLORS.greenBright,
+          align: 'right',
+        });
+        text(ctx, formatMach(group.speed), pos.x + labelGap, pos.y, {
+          size: labelSize,
+          color: COLORS.greenBright,
+          align: 'left',
+        });
+      }
+    }
+
+    if (sort) {
+      for (const contact of sort.contacts) {
+        const pos = this.toScreenPoint({
+          x: selected.x + contact.offsetNm,
+          y: selected.y,
+        });
+        const playerSide = contact.side === sort.playerSide;
+        drawHafu(ctx, pos.x, pos.y, {
+          size: 6 * u,
+          selected: false,
+          hover: false,
+          unit: u,
+        });
+        if (playerSide) {
+          bracketBox(ctx, pos.x, pos.y, 11 * u, {
+            color: COLORS.amber,
+            width: 1.2 * u,
+            alpha: 0.95,
+          });
+        }
+        text(ctx, contact.side === 'EASTERN' ? 'E' : 'W', pos.x + 9 * u, pos.y - 8 * u, {
+          size: compact ? 10 : 9.5 * u,
+          color: playerSide ? COLORS.greenBright : COLORS.greenDim,
+        });
+      }
+    }
+
+    const lsPos = this.toScreen(selected);
+    this.drawTdcCursor(ctx, lsPos.x, lsPos.y, u);
+
+    this.renderBullseyeReadout(ctx, layout, selected);
+    text(ctx, `Vc ${formatSigned(this.closureRate(selected))}`, right - 3 * u, bottom - 8 * u, {
+      size: compact ? 9.5 : 9.5 * u,
+      color: COLORS.greenDim,
+      align: 'right',
+    });
+
+    this.renderTopAndBottom(ctx, layout, scenario, selected, compact, true);
+  }
+
+  renderTopAndBottom(ctx, layout, scenario, selected, compact = false, expanded = false) {
     const { width, height, left, right, unit: u } = layout;
     const selectedTrack = selected ? formatBearing3(selected.heading) : '----';
     const braText = selected
@@ -598,12 +814,12 @@ export class RadarPage {
         size: 12.5,
         color: COLORS.green,
       });
-      text(ctx, '80', right, 12, {
+      text(ctx, expanded ? '10' : '80', right, 12, {
         size: 12,
         color: COLORS.greenBright,
         align: 'right',
       });
-      text(ctx, 'SCL', right, 27, {
+      text(ctx, expanded ? 'SCL 10' : 'SCL', right, 27, {
         size: 9,
         color: COLORS.greenDim,
         align: 'right',
@@ -631,7 +847,7 @@ export class RadarPage {
       return;
     }
 
-    text(ctx, 'RDR ATTK', width / 2, 21 * u, {
+    text(ctx, expanded ? 'RDR ATTK  EXP' : 'RDR ATTK', width / 2, 21 * u, {
       size: 17 * u,
       color: COLORS.green,
       align: 'center',
@@ -652,13 +868,13 @@ export class RadarPage {
       color: COLORS.greenDim,
     });
 
-    text(ctx, '80', right, 40 * u, {
+    text(ctx, expanded ? '10' : '80', right, 40 * u, {
       size: 16 * u,
       color: COLORS.greenBright,
       align: 'right',
       weight: 'bold',
     });
-    text(ctx, 'SCL', right, 54 * u, {
+    text(ctx, expanded ? 'SCL 10' : 'SCL', right, 54 * u, {
       size: 9.5 * u,
       color: COLORS.greenDim,
       align: 'right',
@@ -694,7 +910,7 @@ export class RadarPage {
     ctx.lineWidth = 1;
     ctx.strokeRect(left, top, right - left, bottom - top);
     ctx.restore();
-    text(ctx, 'RDR ATTK', width / 2, 21 * u, {
+    text(ctx, expanded ? 'RDR ATTK  EXP' : 'RDR ATTK', width / 2, 21 * u, {
       size: 17 * u,
       color: COLORS.green,
       align: 'center',

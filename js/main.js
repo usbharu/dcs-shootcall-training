@@ -87,6 +87,7 @@ const dom = {
   settingsBtn: getElement('settings-btn'),
   saCanvas: getElement('sa-canvas'),
   radarCanvas: getElement('radar-canvas'),
+  radarExp: getElement('radar-exp'),
   saModeLabel: getElement('sa-mode-label'),
   c2State: getElement('c2-state'),
   c2StateText: getElement('c2-state-text'),
@@ -133,6 +134,8 @@ const state = {
   scenario: null,
   selectedGroupId: null,
   c2TargetReceived: false,
+  sortReceived: false,
+  radarExpanded: false,
   answerVisible: false,
   speaking: false,
   validation: null,
@@ -270,6 +273,8 @@ const RADIO_BADGES = {
   'picture-request': 'Picture request',
   targeted: 'Targeted',
   'flight-update': 'Flight',
+  sort: 'Sort',
+  sorted: 'Sorted',
 };
 
 function appendRadioMessage(message, index) {
@@ -279,7 +284,13 @@ function appendRadioMessage(message, index) {
   }
   const classes = ['radio-msg'];
   if (message.kind === 'target') classes.push('is-target');
-  if (message.kind === 'picture-request' || message.kind === 'targeted' || message.kind === 'flight-update') {
+  if (
+    message.kind === 'picture-request' ||
+    message.kind === 'targeted' ||
+    message.kind === 'flight-update' ||
+    message.kind === 'sort' ||
+    message.kind === 'sorted'
+  ) {
     classes.push('is-flight');
   }
   const article = document.createElement('article');
@@ -369,14 +380,12 @@ async function playC2Sequence({ replay = false } = {}) {
 
     if (message.kind === 'target' && !state.c2TargetReceived) {
       state.c2TargetReceived = true;
+      if (!state.scenario.sort) state.sortReceived = true;
       renderChrome();
-      if (state.demo) {
-        window.setTimeout(() => {
-          if (token !== state.c2RunToken) return;
-          selectGroup(message.targetGroupId);
-          showAnswer();
-        }, 300);
-      }
+    }
+    if (message.id === 'player-sort' && !state.sortReceived) {
+      state.sortReceived = true;
+      renderChrome();
     }
 
     renderChrome();
@@ -386,6 +395,14 @@ async function playC2Sequence({ replay = false } = {}) {
   if (token === state.c2RunToken) {
     state.speaking = false;
     renderChrome();
+    if (state.demo && state.c2TargetReceived && state.sortReceived) {
+      const targetId = state.scenario?.c2TargetGroupId;
+      window.setTimeout(() => {
+        if (token !== state.c2RunToken) return;
+        if (targetId) selectGroup(targetId);
+        showAnswer();
+      }, 300);
+    }
   }
 }
 
@@ -415,6 +432,8 @@ function startNewScenario({ first = false } = {}) {
     state.scenarioNumber += 1;
     state.selectedGroupId = null;
     state.c2TargetReceived = false;
+    state.sortReceived = !scenario.sort;
+    state.radarExpanded = false;
     state.validation = postCheck;
     state.generationError = null;
     state.speaking = false;
@@ -423,6 +442,8 @@ function startNewScenario({ first = false } = {}) {
     state.scenario = null;
     state.selectedGroupId = null;
     state.c2TargetReceived = false;
+    state.sortReceived = false;
+    state.radarExpanded = false;
     state.validation = {
       ok: false,
       errors: [error?.message ?? String(error)],
@@ -464,6 +485,7 @@ function selectGroup(groupId) {
   }
   if (state.selectedGroupId === groupId) return;
   state.selectedGroupId = groupId;
+  if (!groupId) state.radarExpanded = false;
   if (state.answerVisible) hideAnswer();
   renderChrome();
 }
@@ -488,6 +510,9 @@ function renderIdleState() {
   } else if (!state.c2TargetReceived) {
     title = 'C2のTARGET指示を受信中です。';
     detail = 'PICTUREの内容を確認してください。';
+  } else if (state.scenario.sort && !state.sortReceived) {
+    title = 'SORT指示を受信中です。';
+    detail = 'フライトリーードのSORTを待ってください。';
   } else if (!state.selectedGroupId) {
     title = 'SAページで目標をTDCしてください。';
     detail = 'HAFUをクリックまたはタップ、矢印キーでも選択できます。';
@@ -548,11 +573,13 @@ function renderAnswer(scenario, selected, answer, matches) {
     bePattern,
     '$1<span class="nowrap">$2</span>',
   );
+  const sortAck = scenario.sort?.targetGroupId === selected.id ? scenario.sortAck : null;
 
   dom.answerIdle.hidden = true;
   dom.answerContent.hidden = false;
   dom.answerContent.innerHTML = `
     <p class="answer-status ${statusClass}">${escapeHtml(matchText)}</p>
+    ${sortAck ? `<p class="answer-sort"><span class="label">Sort</span> ${escapeHtml(sortAck.text)}</p>` : ''}
     <p class="answer-call">${answerHtml}</p>
     <div class="answer-match">
       <div>
@@ -598,6 +625,10 @@ function showAnswer() {
   }
   if (!state.c2TargetReceived) {
     showToast('C2のTARGET指示を受信してから確認してください。', true);
+    return;
+  }
+  if (state.scenario.sort && !state.sortReceived) {
+    showToast('フライトリーードのSORT指示を待ってください。', true);
     return;
   }
   if (!state.selectedGroupId) {
@@ -738,7 +769,11 @@ function renderChrome() {
     scenario,
     selectedGroupId: state.selectedGroupId,
     highlight,
+    expanded: state.radarExpanded,
   });
+  const canExpand = Boolean(scenario && state.selectedGroupId);
+  dom.radarExp.disabled = !canExpand;
+  dom.radarExp.setAttribute('aria-pressed', state.radarExpanded ? 'true' : 'false');
 
   renderReadingGuide();
   if (!state.answerVisible) renderIdleState();
@@ -842,7 +877,18 @@ dom.helpBtn.addEventListener('click', openHelp);
 dom.settingsBtn.addEventListener('click', openSettings);
 dom.helpClose.addEventListener('click', () => dom.helpDialog.close());
 dom.settingsClose.addEventListener('click', () => dom.settingsDialog.close());
+function toggleRadarExp() {
+  if (!state.scenario) return;
+  if (!state.selectedGroupId) {
+    showToast('先にSAページで目標をTDCしてください。', true);
+    return;
+  }
+  state.radarExpanded = !state.radarExpanded;
+  renderChrome();
+}
+
 dom.nextScenario.addEventListener('click', startNextScenario);
+dom.radarExp.addEventListener('click', toggleRadarExp);
 dom.replayC2.addEventListener('click', () => {
   if (!state.scenario) {
     showToast('シナリオがありません', true);
@@ -940,6 +986,16 @@ document.addEventListener('keydown', (event) => {
     if (event.repeat) return;
     event.preventDefault();
     toggleAnswer();
+    return;
+  }
+
+  if (event.key === 'e' || event.key === 'E') {
+    if (isDialogOpen()) return;
+    const tag = document.activeElement?.tagName;
+    if (['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(tag)) return;
+    if (event.repeat) return;
+    event.preventDefault();
+    toggleRadarExp();
     return;
   }
 

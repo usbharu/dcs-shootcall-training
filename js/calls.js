@@ -217,6 +217,54 @@ export function buildOtherFlightMessage(scenario) {
   };
 }
 
+export function buildSortAck(scenario) {
+  if (!scenario.sort) return null;
+  const { playerSide, targetName, targetGroupId } = scenario.sort;
+  return {
+    text: `${scenario.callsign}, SORTED ${playerSide}, ${targetName}.`,
+    speak: `${formatCallsignForSpeech(scenario.callsign)}, SORTED ${playerSide}, ${targetName}.`,
+    side: playerSide,
+    targetGroupId,
+    targetName,
+  };
+}
+
+export function buildSortMessages(scenario) {
+  const { sort, flightLead, otherElementLead, otherElementWingman, callsign } = scenario;
+  if (!sort) return [];
+  if (!flightLead || !otherElementLead || !otherElementWingman) {
+    throw new Error('Cannot build SORT comms without all element callsigns');
+  }
+  const { targetName, playerSide, otherSide } = sort;
+
+  return [
+    {
+      id: 'other-element-sort',
+      kind: 'sort',
+      speaker: otherElementLead,
+      speakerLabel: displayCallsign(otherElementLead),
+      text: `${otherElementWingman}, SORT ${otherSide}, ${targetName}.`,
+      speak: `${formatCallsignForSpeech(otherElementWingman)}, SORT ${otherSide}, ${targetName}.`,
+    },
+    {
+      id: 'other-element-sorted',
+      kind: 'sorted',
+      speaker: otherElementWingman,
+      speakerLabel: displayCallsign(otherElementWingman),
+      text: `${otherElementWingman}, SORTED ${otherSide}, ${targetName}.`,
+      speak: `${formatCallsignForSpeech(otherElementWingman)}, SORTED ${otherSide}, ${targetName}.`,
+    },
+    {
+      id: 'player-sort',
+      kind: 'sort',
+      speaker: flightLead,
+      speakerLabel: displayCallsign(flightLead),
+      text: `${callsign}, SORT ${playerSide}, ${targetName}.`,
+      speak: `${formatCallsignForSpeech(callsign)}, SORT ${playerSide}, ${targetName}.`,
+    },
+  ];
+}
+
 export function buildShotCall(scenario, group) {
   if (!group) {
     throw new Error('Cannot build a shot call without a group');
@@ -229,8 +277,10 @@ export function buildShotCall(scenario, group) {
 
   const text = `${scenario.callsign}, FOX 3 ${group.name} BULLSEYE ${beDigits}, ${altWords}, HOSTILE.`;
   const speak = `${callsignSpoken}, FOX 3 ${group.name} BULLSEYE ${beVoice}, ${altWords.toLowerCase()}, HOSTILE.`;
-  const combinedText = `${scenario.callsign}, TARGETED, FOX 3 ${group.name} BULLSEYE ${beDigits}, ${altWords}, HOSTILE.`;
-  const combinedSpeak = `${callsignSpoken}, TARGETED, FOX 3 ${group.name} BULLSEYE ${beVoice}, ${altWords.toLowerCase()}, HOSTILE.`;
+  const sort = scenario.sort?.targetGroupId === group.id ? scenario.sort : null;
+  const sortPhrase = sort ? ` SORTED ${sort.playerSide},` : '';
+  const combinedText = `${scenario.callsign}, TARGETED, FOX 3${sortPhrase} ${group.name} BULLSEYE ${beDigits}, ${altWords}, HOSTILE.`;
+  const combinedSpeak = `${callsignSpoken}, TARGETED, FOX 3${sortPhrase} ${group.name} BULLSEYE ${beVoice}, ${altWords.toLowerCase()}, HOSTILE.`;
 
   return {
     groupId: group.id,
@@ -241,6 +291,7 @@ export function buildShotCall(scenario, group) {
     altFeet: group.alt,
     altWords,
     declaration: group.declaration,
+    sortedSide: sort?.playerSide ?? null,
     text,
     speak,
     combinedText,

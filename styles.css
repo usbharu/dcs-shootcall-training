@@ -366,6 +366,34 @@ main {
   color: var(--color-ink-2);
 }
 
+.instrument-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.instrument-toggle {
+  min-height: 32px;
+  padding: 0 var(--space-2xs);
+  border: var(--rule) solid var(--color-muted);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--color-muted);
+  font-family: var(--font-body);
+  font-size: var(--text-2xs);
+  line-height: 1;
+}
+
+.instrument-toggle[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.instrument-toggle:disabled {
+  border-color: var(--color-rule);
+  color: var(--color-muted);
+}
+
 .console {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
@@ -649,6 +677,20 @@ main {
 
 .answer-status.is-error {
   color: var(--color-error);
+}
+
+.answer-sort {
+  margin-bottom: var(--space-2xs);
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.answer-sort .label {
+  display: inline-block;
+  margin-right: var(--space-xs);
+  color: var(--color-accent);
+  font-size: var(--text-2xs);
 }
 
 .answer-call {
@@ -1474,7 +1516,8 @@ dialog.sheet h2 {
 
   .text-action,
   .secondary-action,
-  .select-row select {
+  .select-row select,
+  .instrument-toggle {
     min-height: 44px;
   }
 

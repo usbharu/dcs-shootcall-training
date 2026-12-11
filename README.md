@@ -13,6 +13,8 @@ DCS F/A-18C の **SAページ** と **RDR ATTKページ** を模した画面で�
 - 自機の位置・機首方位・ブルズアイ・2〜4個の HOSTILE グループをランダム生成
 - TAC C2「GAMBLER」の PICTURE と TARGET 指示を **TTS + 文字**で送信
 - フライトリーード「-1/-3」の PICTURE 要求と、別グループへの TARGETED を交信
+- 1/3の確率でSORTシナリオ。両エレメントがグループ内を東西に分担し、SORTEDを交信
+- RDR ATTKに **EXP**（L&S中心10 nm拡大）。SORT時は2接触を東西に表示
 - 関係のない別フライト（VIPER 2-1 など）の独立した交信も追加（設定でON/OFF）
 - PICTURE は GAMBLER のブロードキャスト、TARGET はプレイヤー（-2/-4）宛ての指示
 - SAページで TDC を合わせ、右下 TUC の **BE（ブルズアイ基準）**と高度を読む
@@ -75,12 +77,13 @@ pnpm run deploy
 ## 使い方
 
 1. **Start** を押す（TTS のユーザー操作解錠を兼ねます）
-2. C2 の PICTURE、フライトリーードの PICTURE 要求、TARGET 指示を確認する
+2. C2 の PICTURE、フライトリーードの PICTURE 要求、TARGET 指示を確認する（SORT時はSORT指示も）
 3. SAページで HAFU をクリック／タップ、または矢印キーで選択する
 4. 右下 TUC の **BE** と高度、または RDR ATTK 左上の **L&S BE** を読む（**BRA は自機基準なので混同しない**）
-5. 「答えを表示」ボタンを押す（Space でも可。もう一度押すと隠れます）
-6. C2 TARGET と一致しているかを確認し、発音する
-7. **次のシナリオ**（`N`）で新しいグループ群を生成する
+5. SORT時は RDR ATTK の **EXP**（`E`）でL&Sを拡大し、担当側を確認する
+6. 「答えを表示」ボタンを押す（Space でも可。もう一度押すと隠れます）
+7. SORT時は `SORTED <SIDE>, <GROUP>`、続いて `FOX 3 ...` を発音する
+8. **次のシナリオ**（`N`）で新しいグループ群を生成する
 
 C2 コールは「C2 再送」でいつでも聞き直せます。
 
@@ -92,9 +95,12 @@ PICTURE は TAC C2 のブロードキャスト（`GAMBLER, ...`）、TARGET は�
 - **PICTURE request**: フライトリーードからコントローラへの質問形式（`GAMBLER, HORNET 1-1, PICTURE.`）。AFTTP Ch.II §3b の interrogative transmission に準拠。
 - **TARGET**: 指示対象の機体コールサインで始まる directive（`HORNET 1-2, TARGET ...`）。AFTTP Ch.II §3a に準拠。
 - **TARGETED**: 情報通報。話者自身のコールサインで始まります（`HORNET 1-1, TARGETED NORTHEAST LEAD GROUP.`）。AFTTP Ch.V §5a-b に準拠。
+- **SORT / SORTED**: グループ内の担当を割り当てる directive と、その完了を通報する informative call。SORT時は両エレメントが東西を分担します（`HORNET 1-4, SORT EASTERN, LEAD GROUP.` → `HORNET 1-4, SORTED EASTERN, LEAD GROUP.`）。
 - **別フライト**: PICTURE のグループに触れない独立した informative call（`VIPER 2-1, FLIGHT, PUSHING EAST, TWENTY-FIVE THOUSAND.`）。
 
-無線は **リーードのPICTURE要求 → C2 PICTURE → リーードのTARGETED → 別フライト → C2 TARGET** の順で、余計な交信はPICTUREの前とTARGETの前に差し込まれます。
+無線は **リーードのPICTURE要求 → C2 PICTURE → リーードのTARGETED → 別フライト → C2 TARGET** の順です。SORT時はさらに **他エレメントSORT → 他エレメントSORTED → プレイヤーSORT** が続きます。
+
+SORT時の模範解答は **`SORTED <SIDE>, <GROUP>.` と plain FOX 3 の2コール**です。スタンドアロンのFOX 3（Ch.V §8b）はSORTEDを含みません。Ch.V §5dの `TARGETED, FOX 3 SORTED …` は結合形の任意例として読み物に表示します。
 
 フライトリーードは、プレイヤーの C2 TARGET とは**別のグループ**に TARGETED を送ります。同じグループを指すと自分のターゲットと混同するため、意図的に分けています。別フライトの交信も、プレイヤーのグループやターゲットには一切触れません。
 
@@ -116,7 +122,17 @@ HORNET 1-2, TARGETED, FOX 3 NORTH GROUP BULLSEYE 2-7-0/15,
 TWENTY-FIVE THOUSAND, HOSTILE.
 ```
 
-本トレーナーの模範解答は **投射時の単独 FOX 3 ショットコール**です。`TARGETED` を付ける場合は、ボタン下の「読み方と結合形（答えを含む）」を参照してください。
+SORT時は、SORTEDを先に送り、FOX 3は単独のままにします。
+
+```text
+HORNET 1-2, SORTED EASTERN, NORTH GROUP.
+HORNET 1-2, FOX 3 NORTH GROUP BULLSEYE 2-7-0/15,
+TWENTY-FIVE THOUSAND, HOSTILE.
+```
+
+`TARGETED, FOX 3 SORTED EASTERN, ...` はCh.V §5dの結合形で、読み物の任意例として表示します。
+
+本トレーナーの模範解答は **投射時の単独 FOX 3 ショットコール**です。SORT時はその前に `SORTED <SIDE>, <GROUP>.` を送ります。`TARGETED` を付ける場合は、ボタン下の「読み方と結合形（答えを含む）」を参照してください。
 
 `SHOOT` は、別のグループを目標にしているときにミサイル投射対象を指示する fighter のコール（Ch.V §6）であり、C2 の TARGET 指示への返答ではありません。本トレーナーでは使用しません。
 
@@ -134,7 +150,9 @@ TWENTY-FIVE THOUSAND, HOSTILE.
   - TARGET 指示と `TARGETED` ACK
   - フライトリーードの PICTURE 要求と TARGETED（プレイヤーの TARGET とは別グループ）
   - 無関係な別フライトの交信が PICTURE のグループを参照しないこと
-  - 5通の無線順序（リーード要求 → PICTURE → リーード TARGETED → 別フライト → TARGET）
+  - 無線順序（標準4〜5通、SORT時は他エレメントSORT / SORTED / プレイヤーSORTが追加）
+  - SORT対象が2 contacts、両エレメントの担当が東西で相反すること
+  - SORT時の `SORTED` ACK、plain FOX 3、結合形のSORTED
   - 全グループ分の模範 FOX 3 コール
   - 古い／不整合な C2 メッセージの検出
 - 検証に失敗したシナリオは破棄し、seed を進めて再生成
@@ -153,6 +171,7 @@ TWENTY-FIVE THOUSAND, HOSTILE.
 - 1,376 件のショットコール検証
 - B/E・高度・読み上げフォーマット
 - トラックモード（省略 / 共通トラック / グループ別）
+- SORTシナリオの両エレメントSORT / SORTED、2 contacts、plain FOX 3
 - 再現性（同じ seed で同じシナリオ）
 - バリデータのネガティブテスト（B/E・高度・TARGET・グループ名を壊すと検出すること）
 

@@ -21,6 +21,8 @@ import {
   buildFormationCall,
   buildOtherFlightMessage,
   buildShotCall,
+  buildSortAck,
+  buildSortMessages,
   buildTargetingAck,
 } from './calls.js';
 import { validateC2Communications } from './validate.js';
@@ -44,10 +46,21 @@ const ASPECTS = [
 
 export const CONTROLLER = 'GAMBLER';
 const PLAYER_ELEMENTS = [
-  { lead: 'HORNET 1-1', player: 'HORNET 1-2' },
-  { lead: 'HORNET 1-3', player: 'HORNET 1-4' },
+  {
+    lead: 'HORNET 1-1',
+    player: 'HORNET 1-2',
+    otherLead: 'HORNET 1-3',
+    otherWing: 'HORNET 1-4',
+  },
+  {
+    lead: 'HORNET 1-3',
+    player: 'HORNET 1-4',
+    otherLead: 'HORNET 1-1',
+    otherWing: 'HORNET 1-2',
+  },
 ];
 const OTHER_FLIGHT_NAMES = ['VIPER', 'COBRA', 'EAGLE', 'RAPTOR'];
+const SORT_CHANCE = 1 / 3;
 
 export function randomSeed() {
   if (globalThis.crypto?.getRandomValues) {
@@ -181,10 +194,15 @@ export function generateScenario({
   seed = randomSeed(),
   difficulty = 'EASY',
   otherFlightEnabled = true,
+  sortPattern = 'random',
 } = {}) {
   const rng = mulberry32(seed >>> 0);
   const element = pick(rng, PLAYER_ELEMENTS);
   const otherFlight = { callsign: `${pick(rng, OTHER_FLIGHT_NAMES)} 2-1` };
+  const sortActive =
+    sortPattern === 'on' || (sortPattern === 'random' && rng() < SORT_CHANCE);
+  const sortPlayerSide = pick(rng, ['EASTERN', 'WESTERN']);
+  const sortOtherSide = sortPlayerSide === 'EASTERN' ? 'WESTERN' : 'EASTERN';
   const ownBearing = randomFloat(rng, 0, 360);
   const ownRange = randomFloat(rng, 18, 35);
   const ownPosition = polarToCartesian(ownBearing, ownRange);
@@ -274,6 +292,22 @@ export function generateScenario({
       ? anchor
       : pick(rng, groups.filter((group) => group.id !== anchor.id));
 
+  if (sortActive) {
+    target.contacts = 2;
+  }
+  const sort = sortActive
+    ? {
+        targetGroupId: target.id,
+        targetName: target.name,
+        playerSide: sortPlayerSide,
+        otherSide: sortOtherSide,
+        contacts: [
+          { side: 'EASTERN', offsetNm: 1.2 },
+          { side: 'WESTERN', offsetNm: -1.2 },
+        ],
+      }
+    : null;
+
   const formation = {
     variant: formationType.variant,
     kind: formationType.kind,
@@ -291,6 +325,8 @@ export function generateScenario({
     seed: seed >>> 0,
     callsign: element.player,
     flightLead: element.lead,
+    otherElementLead: element.otherLead,
+    otherElementWingman: element.otherWing,
     controller: CONTROLLER,
     otherFlight: otherFlightEnabled ? otherFlight : null,
     difficulty,
@@ -308,6 +344,9 @@ export function generateScenario({
     c2Messages: [],
     flightMessages: [],
     otherFlightMessage: null,
+    sort,
+    sortAck: null,
+    sortMessages: [],
     radioSequence: [],
     answers: {},
     targetAnswer: null,
@@ -320,12 +359,15 @@ export function generateScenario({
   scenario.otherFlightMessage = scenario.otherFlight
     ? buildOtherFlightMessage(scenario)
     : null;
+  scenario.sortAck = buildSortAck(scenario);
+  scenario.sortMessages = buildSortMessages(scenario);
   scenario.radioSequence = [
     scenario.flightMessages[0],
     scenario.c2Messages[0],
     scenario.flightMessages[1],
     ...(scenario.otherFlightMessage ? [scenario.otherFlightMessage] : []),
     scenario.c2Messages[1],
+    ...scenario.sortMessages,
   ];
   scenario.answers = Object.fromEntries(
     groups.map((group) => [group.id, buildShotCall(scenario, group)]),
@@ -341,13 +383,19 @@ export function createScenario({
   difficulty = 'EASY',
   maxAttempts = 40,
   otherFlightEnabled = true,
+  sortPattern = 'random',
 } = {}) {
   const baseSeed = (seed ?? randomSeed()) >>> 0;
   const attempts = [];
 
   for (let index = 0; index < maxAttempts; index += 1) {
     const attemptSeed = (baseSeed + index) >>> 0;
-    const scenario = generateScenario({ seed: attemptSeed, difficulty, otherFlightEnabled });
+    const scenario = generateScenario({
+      seed: attemptSeed,
+      difficulty,
+      otherFlightEnabled,
+      sortPattern,
+    });
     const report = validateC2Communications(scenario);
     attempts.push({ seed: attemptSeed, ok: report.ok, errors: report.errors });
     if (report.ok) {

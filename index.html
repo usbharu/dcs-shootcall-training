@@ -82,7 +82,19 @@
           </div>
           <figcaption>
             <span>Radar attack</span>
-            <span>Nose up</span>
+            <span class="instrument-tools">
+              <button
+                id="radar-exp"
+                class="instrument-toggle"
+                type="button"
+                aria-pressed="false"
+                aria-label="RDR ATTKを拡大"
+                disabled
+              >
+                EXP
+              </button>
+              <span>Nose up</span>
+            </span>
           </figcaption>
         </figure>
       </section>
@@ -172,7 +184,8 @@
             TARGET指示への応答は <strong><code>TARGETED &lt;GROUP&gt;</code></strong>。FOX 3は投射時のショットコールで、
             TARGETへの返答ではありません。AFTTP Ch.V §5dにより
             <strong><code>TARGETED, FOX 3 …</code></strong> の<span class="nowrap">結合も可能です。</span>
-            僚機（フライトリーード）の <code>TARGETED</code> は別グループです。
+            SORT時は <strong><code>SORTED &lt;SIDE&gt;, &lt;GROUP&gt;</code></strong> を先に送り、FOX 3コールは単独のままです。
+            僚機（フライトリーード）の <code>TARGETED</code> は別グループ、他エレメントの <code>SORTED</code> は同じグループの反対側です。
           </p>
         </div>
       </section>
@@ -262,6 +275,7 @@
             <li>TDCカーソルはレーダー上を動かせます。HAFUをクリックまたはタップするとL&amp;Sに指定され、TDCもその目標にスナップします。空所をクリックするとTDCだけ移動します。</li>
             <li>DCSではL&amp;S指定中、左上のB/E表示はL&amp;S目標のB/Eに切り替わります。本トレーナーでは練習用にTDC BEも併記しています。</li>
             <li>右上の80はレンジスケール（80 nm）です。</li>
+            <li><code>EXP</code>ボタンまたは<kbd>E</kbd>キーで、L&amp;S中心の10 nm / 20°拡大。SORT時は2接触を東西に表示し、担当側を枠で強調します。</li>
           </ul>
         </div>
       </details>
@@ -280,6 +294,16 @@
             <span class="call-ref">Ch.V §5a-b targeting</span>
           </div>
           <div class="call-row">
+            <span class="call-who">Lead</span>
+            <p class="call-text"><code>HORNET 1-2, SORT EASTERN, NORTH GROUP.</code></p>
+            <span class="call-ref">SORT directive</span>
+          </div>
+          <div class="call-row">
+            <span class="call-who">Fighter</span>
+            <p class="call-text"><code>HORNET 1-2, SORTED EASTERN, NORTH GROUP.</code></p>
+            <span class="call-ref">Sort acknowledgment</span>
+          </div>
+          <div class="call-row">
             <span class="call-who">Fighter</span>
             <p class="call-text"><code>HORNET 1-2, FOX 3 NORTH GROUP BULLSEYE 2-7-0/15, TWENTY-FIVE THOUSAND, HOSTILE.</code></p>
             <span class="call-ref">Ch.V §8b shot communication</span>
@@ -293,6 +317,11 @@
           <p class="help-note">
             プレイヤーは <code>-2</code> か <code>-4</code> の僚機、フライトリーードは <code>-1</code> か <code>-3</code> です。
             PICTURE はリーードが要求し、C2 がブロードキャストします。TARGET はプレイヤー宛て、リーードの TARGETED は別グループです。
+          </p>
+
+          <p class="help-note">
+            SORT時のFOX 3はSORTEDを含めません。<code>SORTED &lt;SIDE&gt;, &lt;GROUP&gt;</code> を先に送り、
+            <code>TARGETED, FOX 3 SORTED …</code> はCh.V §5dの結合形の任意例です。
           </p>
 
           <p class="help-note">
@@ -312,7 +341,7 @@
           <p>
             シナリオ生成後に、TAC C2のPICTUREとTARGETコールをグループデータと照合します。
             グループ名、<abbr title="Bullseye">BULLSEYE</abbr>、高度、トラック、編隊ラベル、TARGET指示、模範解答の全グループ分を検証し、
-            不整合があればそのシナリオを破棄して再生成します。
+            不整合があればそのシナリオを破棄して再生成します。SORT時は両エレメントのSORT / SORTED、SORTED ACK、plain FOX 3も検証します。
           </p>
           <p>
             解答ボタンを押したときにも、選択グループのショットコールがSAページのB/Eと高度に一致するか再検証します。
@@ -330,8 +359,9 @@
           <ul>
             <li>HAFUをクリックまたはタップ、または矢印キーで目標を選択。</li>
             <li>僚機（フライトリーード -1/-3）の PICTURE 要求と TARGETED も交信されます。TARGETED は別グループです。</li>
+            <li>SORTシナリオでは、リーードのSORT指示後に <code>SORTED &lt;SIDE&gt;, &lt;GROUP&gt;</code> を送り、FOX 3は単独でコールします。</li>
             <li>解答ボタンで模範解答を表示／非表示。Spaceキーでも切り替え可。</li>
-            <li><kbd>N</kbd>で次のシナリオ。C2の再送も可能。</li>
+            <li><kbd>E</kbd>でRDR ATTKのEXP（拡大）。<kbd>N</kbd>で次のシナリオ。C2の再送も可能。</li>
             <li>設定で難易度、SAページの向き、TTSの声を変更できます。</li>
           </ul>
         </div>

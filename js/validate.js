@@ -13,6 +13,8 @@ import {
   buildFormationCall,
   buildOtherFlightMessage,
   buildShotCall,
+  buildSortAck,
+  buildSortMessages,
   buildTargetingAck,
   resolveTrackMode,
 } from './calls.js';
@@ -586,10 +588,18 @@ function validateFlightMessages(scenario, addError) {
     }
   }
 
+  const sortMessages = scenario.sortMessages ?? [];
   const expectedSequence = otherFlight
-    ? [pictureRequest, c2Messages[0], targeting, otherFlightMessage, c2Messages[1]]
-    : [pictureRequest, c2Messages[0], targeting, c2Messages[1]];
-  const expectedLength = otherFlight ? 5 : 4;
+    ? [
+        pictureRequest,
+        c2Messages[0],
+        targeting,
+        otherFlightMessage,
+        c2Messages[1],
+        ...sortMessages,
+      ]
+    : [pictureRequest, c2Messages[0], targeting, c2Messages[1], ...sortMessages];
+  const expectedLength = (otherFlight ? 5 : 4) + sortMessages.length;
   if (!Array.isArray(radioSequence) || radioSequence.length !== expectedLength) {
     addError(`Radio sequence must contain ${expectedLength} transmissions`);
   } else if (JSON.stringify(radioSequence) !== JSON.stringify(expectedSequence)) {
@@ -600,6 +610,96 @@ function validateFlightMessages(scenario, addError) {
     for (const field of ['text', 'speak']) {
       const token = forbiddenToken(message[field]);
       if (token) addError(`Flight ${message.kind} ${field} contains forbidden token ${token}`);
+    }
+  }
+}
+
+function validateSort(scenario, addError) {
+  const {
+    sort,
+    sortAck,
+    sortMessages,
+    groups,
+    c2TargetGroupId,
+    callsign,
+    flightLead,
+    otherElementLead,
+    otherElementWingman,
+  } = scenario;
+
+  if (!sort) {
+    if (sortAck) addError('SORT acknowledgment must be absent without a SORT');
+    if (Array.isArray(sortMessages) && sortMessages.length) {
+      addError('SORT comms must be absent without a SORT');
+    }
+    return;
+  }
+
+  const target = groups.find((group) => group.id === c2TargetGroupId);
+  if (!target) {
+    addError('SORT target GROUP does not exist');
+    return;
+  }
+  if (sort.targetGroupId !== c2TargetGroupId) {
+    addError('SORT target is not the C2 TARGET GROUP');
+  }
+  if (sort.targetName !== target.name) {
+    addError('SORT target name mismatch');
+  }
+  if (target.contacts !== 2) {
+    addError('SORT target GROUP must have two contacts');
+  }
+  if (!['EASTERN', 'WESTERN'].includes(sort.playerSide)) {
+    addError('SORT player side must be EASTERN or WESTERN');
+  }
+  if (sort.otherSide !== (sort.playerSide === 'EASTERN' ? 'WESTERN' : 'EASTERN')) {
+    addError('SORT element sides must be opposite');
+  }
+  if (!otherElementLead || !otherElementWingman) {
+    addError('Other element callsigns are missing');
+    return;
+  }
+  if (
+    otherElementLead === flightLead ||
+    otherElementWingman === callsign ||
+    otherElementWingman === otherElementLead
+  ) {
+    addError('Other element callsigns conflict with the player element');
+  }
+
+  const expectedAck = buildSortAck(scenario);
+  if (!sortAck || JSON.stringify(sortAck) !== JSON.stringify(expectedAck)) {
+    addError('SORT acknowledgment is stale or inconsistent with scenario data');
+  }
+  const expectedMessages = buildSortMessages(scenario);
+  if (
+    !Array.isArray(sortMessages) ||
+    JSON.stringify(expectedMessages) !== JSON.stringify(sortMessages)
+  ) {
+    addError('Stored SORT comms are stale or inconsistent with scenario data');
+  }
+  if (!Array.isArray(sortMessages) || sortMessages.length !== 3) {
+    addError('SORT comms must contain three transmissions');
+  } else {
+    const [otherSort, otherSorted, playerSort] = sortMessages;
+    if (otherSort.kind !== 'sort' || otherSorted.kind !== 'sorted' || playerSort.kind !== 'sort') {
+      addError('SORT comms order must be SORT, SORTED, player SORT');
+    }
+    if (otherSort.text !== `${otherElementWingman}, SORT ${sort.otherSide}, ${target.name}.`) {
+      addError('Other element SORT text mismatch');
+    }
+    if (otherSorted.text !== `${otherElementWingman}, SORTED ${sort.otherSide}, ${target.name}.`) {
+      addError('Other element SORTED text mismatch');
+    }
+    if (playerSort.text !== `${callsign}, SORT ${sort.playerSide}, ${target.name}.`) {
+      addError('Player SORT text mismatch');
+    }
+  }
+
+  for (const message of sortMessages ?? []) {
+    for (const field of ['text', 'speak']) {
+      const token = forbiddenToken(message[field]);
+      if (token) addError(`SORT ${message.kind} ${field} contains forbidden token ${token}`);
     }
   }
 }
@@ -648,9 +748,17 @@ function validateAnswers(scenario, addError) {
     if (!answer.speak.includes(formatBullseyeForSpeech(group.be.bearing, group.be.range))) {
       addError(`${group.name} spoken shot call is missing the BULLSEYE`);
     }
-    const combinedExpected = `${callsign}, TARGETED, FOX 3 ${group.name} BULLSEYE ${answer.beDigits}, ${answer.altWords}, HOSTILE.`;
+    const sort = scenario.sort?.targetGroupId === group.id ? scenario.sort : null;
+    const sortPhrase = sort ? ` SORTED ${sort.playerSide},` : '';
+    const combinedExpected = `${callsign}, TARGETED, FOX 3${sortPhrase} ${group.name} BULLSEYE ${answer.beDigits}, ${answer.altWords}, HOSTILE.`;
     if (answer.combinedText !== combinedExpected) {
       addError(`${group.name} combined TARGETED/FOX 3 call is wrong`);
+    }
+    if (sort && answer.text.includes('SORTED')) {
+      addError(`${group.name} standalone shot call must not embed SORTED`);
+    }
+    if (sort && !answer.combinedText.includes(`SORTED ${sort.playerSide},`)) {
+      addError(`${group.name} combined call is missing the SORT side`);
     }
     for (const field of ['text', 'speak', 'combinedText', 'combinedSpeak']) {
       const token = forbiddenToken(answer[field]);
@@ -705,6 +813,7 @@ export function validateC2Communications(scenario) {
   validateFormationGeometry(scenario, addError);
   validateC2Messages(scenario, addError);
   validateFlightMessages(scenario, addError);
+  validateSort(scenario, addError);
   validateAnswers(scenario, addError);
 
   if (scenario.validation && !scenario.validation.ok) {
@@ -721,6 +830,7 @@ export function validateC2Communications(scenario) {
       groups: scenario.groups.length,
       formation: scenario.formation.kind,
       target: scenario.c2TargetName,
+      sort: scenario.sort ? `${scenario.sort.playerSide} ${scenario.sort.targetName}` : null,
       messages: scenario.c2Messages?.length ?? 0,
       radioMessages: scenario.radioSequence?.length ?? 0,
       checkedAt: new Date().toISOString(),
@@ -762,6 +872,19 @@ export function validateShotCall(scenario, groupId) {
   }
   if (!answer.text.endsWith(', HOSTILE.')) {
     errors.push('Shot call does not end with HOSTILE');
+  }
+  const sort = scenario.sort?.targetGroupId === group.id ? scenario.sort : null;
+  if (sort && answer.text.includes('SORTED')) {
+    errors.push('Standalone shot call must not embed SORTED');
+  }
+  if (sort && !answer.combinedText.includes(`SORTED ${sort.playerSide},`)) {
+    errors.push('Combined call is missing the SORT side');
+  }
+  if (!sort && answer.combinedText.includes('SORTED')) {
+    errors.push('Combined call must not include SORTED for an unsorted GROUP');
+  }
+  if (sort && !scenario.sortAck) {
+    errors.push('SORT acknowledgment is missing');
   }
   const stored = scenario.answers?.[groupId];
   if (stored && JSON.stringify(stored) !== JSON.stringify(answer)) {
