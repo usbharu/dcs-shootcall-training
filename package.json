@@ -3,8 +3,10 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@12.12.0",
   "scripts": {
-    "deploy": "node scripts/prepare-deploy.mjs && cf deploy ./dist"
+    "build": "node scripts/prepare-deploy.mjs",
+    "deploy": "pnpm run build && cf deploy ./dist"
   },
   "devDependencies": {
     "cf": "1.0.0"
