@@ -44,22 +44,27 @@ Cloudflare Workers への配信は下記「デプロイ」を参照してくだ�
 
 Cloudflare Workers の静的アセットとして `shoot-call-trainer.usbharu.dev` に配信します。
 
-初回のみ:
+### Workers Builds（本番）
+
+GitHub リポジトリ [usbharu/dcs-shootcall-training](https://github.com/usbharu/dcs-shootcall-training) の `main` ブランチに push すると、Workers Builds が以下を実行します。
+
+- Build command: `pnpm run build`（`dist/` を生成）
+- Deploy command: `pnpm exec cf deploy ./dist`
+- Root directory: `/`
+- 公開先: https://shoot-call-trainer.usbharu.dev/
+
+初回のみ Cloudflare ダッシュボードで GitHub 連携を承認してください（Worker `shoot-call-trainer` → Settings → Builds → Connect）。承認後は push で自動デプロイされます。
+
+### 手動デプロイ
 
 ```sh
 pnpm install
-pnpm exec cf auth login
-```
-
-デプロイ:
-
-```sh
+pnpm exec cf auth login   # 初回のみ
 pnpm run deploy
 ```
 
 `pnpm run deploy` は `scripts/prepare-deploy.mjs` で公開用の `dist/` を作り、`cf deploy ./dist` を実行します。`cloudflare.config.ts` に Worker 名とカスタムドメインを定義しています。
 
-- 公開URL: https://shoot-call-trainer.usbharu.dev/
 - Worker: `shoot-call-trainer`
 - アセットのみ（Worker スクリプトなし）
 - `dist/` と `.cloudflare/` は生成物のため Git 管理外
@@ -176,6 +181,7 @@ scripts/prepare-deploy.mjs
 cloudflare.config.ts
 package.json
 pnpm-lock.yaml
+pnpm-workspace.yaml
 ```
 
 ## 準拠・参考
