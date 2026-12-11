@@ -41,7 +41,7 @@ function loadSettings() {
   if (typeof loaded.tts !== 'boolean') loaded.tts = true;
   if (typeof loaded.voiceURI !== 'string') loaded.voiceURI = '';
   const rate = Number(loaded.rate);
-  loaded.rate = Number.isFinite(rate) ? Math.min(1.1, Math.max(0.7, rate)) : 0.9;
+  loaded.rate = Number.isFinite(rate) ? Math.min(2, Math.max(0.7, rate)) : 0.9;
   return loaded;
 }
 
