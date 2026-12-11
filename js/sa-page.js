@@ -35,6 +35,7 @@ export class SaPage {
     this.canvas = canvas;
     this.onSelectGroup = callbacks.onSelectGroup ?? (() => {});
     this.onHoverGroup = callbacks.onHoverGroup ?? (() => {});
+    this.onStepGroup = callbacks.onStepGroup ?? (() => {});
     this.state = {
       scenario: null,
       selectedGroupId: null,
@@ -222,14 +223,8 @@ export class SaPage {
       if (!scenario || scenario.groups.length === 0) return;
       if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
       event.preventDefault();
-      const groups = scenario.groups;
-      const currentIndex = groups.findIndex((group) => group.id === this.state.selectedGroupId);
       const direction = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1;
-      const nextIndex =
-        currentIndex < 0
-          ? 0
-          : (currentIndex + direction + groups.length) % groups.length;
-      this.onSelectGroup(groups[nextIndex].id);
+      this.onStepGroup(direction);
     });
   }
 

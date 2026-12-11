@@ -49,10 +49,20 @@ export class SpeechEngine {
     return this.voices;
   }
 
-  selectedVoice() {
+  selectedVoice(net = 'c2') {
     if (!this.voices.length) return null;
-    const byUri = this.voices.find((voice) => voice.voiceURI === this.settings.voiceURI);
+    const preferredUri =
+      net === 'flight' ? this.settings.flightVoiceURI : this.settings.voiceURI;
+    const byUri = this.voices.find((voice) => voice.voiceURI === preferredUri);
     if (byUri) return byUri;
+    if (net === 'flight') {
+      const c2Voice = this.selectedVoice('c2');
+      return (
+        this.voices.find((voice) => voice.voiceURI !== c2Voice?.voiceURI) ??
+        c2Voice ??
+        this.voices[0]
+      );
+    }
     return this.voices[0];
   }
 
@@ -68,7 +78,7 @@ export class SpeechEngine {
     }
   }
 
-  speak(value, handlers = {}) {
+  speak(value, handlers = {}, net = 'c2') {
     const textValue = String(value ?? '').trim();
     if (!this.supported || !textValue) {
       handlers.onStart?.();
@@ -93,7 +103,7 @@ export class SpeechEngine {
       };
       this.pendingResolve = finish;
       const utterance = new SpeechSynthesisUtterance(textValue);
-      const voice = this.selectedVoice();
+      const voice = this.selectedVoice(net);
       if (voice) utterance.voice = voice;
       utterance.lang = voice?.lang ?? 'en-US';
       utterance.rate = this.settings.rate ?? 0.9;
@@ -127,6 +137,8 @@ export class SpeechEngine {
 
   test() {
     this.cancel();
-    return this.speak('HORNET one one, GAMBLER, radio check.');
+    return this.speak('GAMBLER, radio check.', {}, 'c2').then(() =>
+      this.speak('HORNET one one, radio check.', {}, 'flight'),
+    );
   }
 }

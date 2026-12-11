@@ -16,6 +16,7 @@ const defaultSettings = {
   orientation: 'HDG_UP',
   tts: true,
   voiceURI: '',
+  flightVoiceURI: '',
   rate: 0.9,
   otherFlight: true,
 };
@@ -41,6 +42,7 @@ function loadSettings() {
   if (!['HDG_UP', 'NORTH_UP'].includes(loaded.orientation)) loaded.orientation = 'HDG_UP';
   if (typeof loaded.tts !== 'boolean') loaded.tts = true;
   if (typeof loaded.voiceURI !== 'string') loaded.voiceURI = '';
+  if (typeof loaded.flightVoiceURI !== 'string') loaded.flightVoiceURI = '';
   if (typeof loaded.otherFlight !== 'boolean') loaded.otherFlight = true;
   const rate = Number(loaded.rate);
   loaded.rate = Number.isFinite(rate) ? Math.min(2, Math.max(0.7, rate)) : 0.9;
@@ -122,6 +124,7 @@ const dom = {
   otherFlightEnabled: getElement('other-flight-enabled'),
   ttsEnabled: getElement('tts-enabled'),
   voiceSelect: getElement('voice-select'),
+  flightVoiceSelect: getElement('flight-voice-select'),
   speechRate: getElement('speech-rate'),
   speechRateLabel: getElement('speech-rate-label'),
   voiceTest: getElement('voice-test'),
@@ -155,11 +158,13 @@ let toastTimer = null;
 const saPage = new SaPage(dom.saCanvas, {
   onSelectGroup: (groupId) => selectGroup(groupId),
   onHoverGroup: () => {},
+  onStepGroup: (direction) => stepGroup(direction),
 });
 
 const radarPage = new RadarPage(dom.radarCanvas, {
   onSelectGroup: (groupId) => selectGroup(groupId),
   onHoverGroup: () => {},
+  onStepGroup: (direction) => stepGroup(direction),
 });
 
 function escapeHtml(value) {
@@ -204,39 +209,48 @@ function syncTtsUi() {
   dom.ttsToggle.textContent = !available ? '音声利用不可' : settings.tts ? '音声オン' : '音声オフ';
   dom.ttsToggle.setAttribute('aria-pressed', String(settings.tts && available));
   dom.voiceSelect.disabled = !available;
+  dom.flightVoiceSelect.disabled = !available;
   dom.speechRate.disabled = !available;
   dom.speechRate.value = String(settings.rate);
   dom.speechRateLabel.value = Number(settings.rate).toFixed(2);
   dom.voiceHint.textContent = !available
     ? 'このブラウザはTTS非対応です。C2コールは文字のみで表示します。'
     : speech.englishVoices().length
-      ? 'C2の読み上げに使用します。'
+      ? 'C2/別フライトとイントラ（HORNET）で声を分けられます。'
       : '英語音声が見つかりません。ブラウザ既定の音声で読み上げます。';
 }
 
 function populateVoices(voices) {
-  dom.voiceSelect.replaceChildren();
-  if (!voices.length) {
-    const option = document.createElement('option');
-    option.value = '';
-    option.textContent = 'No English voice found';
-    option.disabled = true;
-    dom.voiceSelect.append(option);
-    return;
-  }
+  const fill = (select, selectedUri) => {
+    select.replaceChildren();
+    if (!voices.length) {
+      const option = document.createElement('option');
+      option.value = '';
+      option.textContent = 'No English voice found';
+      option.disabled = true;
+      select.append(option);
+      return null;
+    }
+    for (const voice of voices) {
+      const option = document.createElement('option');
+      option.value = voice.voiceURI;
+      option.textContent = `${voice.name} (${voice.lang})`;
+      select.append(option);
+    }
+    const selected =
+      voices.find((voice) => voice.voiceURI === selectedUri) ?? voices[0];
+    select.value = selected.voiceURI;
+    return selected.voiceURI;
+  };
 
-  for (const voice of voices) {
-    const option = document.createElement('option');
-    option.value = voice.voiceURI;
-    option.textContent = `${voice.name} (${voice.lang})`;
-    dom.voiceSelect.append(option);
+  const c2Uri = fill(dom.voiceSelect, settings.voiceURI);
+  settings.voiceURI = c2Uri;
+  let flightUri = settings.flightVoiceURI;
+  if (!voices.some((voice) => voice.voiceURI === flightUri)) {
+    flightUri = voices.find((voice) => voice.voiceURI !== c2Uri)?.voiceURI ?? c2Uri;
   }
-
-  const selected =
-    voices.find((voice) => voice.voiceURI === settings.voiceURI) ?? voices[0];
-  settings.voiceURI = selected.voiceURI;
-  dom.voiceSelect.value = selected.voiceURI;
-  saveSettings();
+  settings.flightVoiceURI = fill(dom.flightVoiceSelect, flightUri);
+  if (voices.length) saveSettings();
 }
 
 speech = new SpeechEngine(settings, { onVoicesChanged: populateVoices });
@@ -365,7 +379,15 @@ async function playC2Sequence({ replay = false } = {}) {
 
     if (settings.tts && speech.supported) {
       const minimumDelay = message.kind === 'picture' ? 1200 : 500;
-      await Promise.all([speech.speak(message.speak), delay(minimumDelay)]);
+      const net =
+        message.speaker === state.scenario.controller ||
+        message.kind === 'flight-update'
+          ? 'c2'
+          : 'flight';
+      await Promise.all([
+        speech.speak(message.speak, {}, net),
+        delay(minimumDelay),
+      ]);
     } else {
       const textDelay =
         message.kind === 'picture'
@@ -476,6 +498,19 @@ function startNewScenario({ first = false } = {}) {
   });
   updateDebugPanel();
   playC2Sequence();
+}
+
+function stepGroup(direction) {
+  if (!state.scenario) return;
+  const groups = [...state.scenario.groups].sort(
+    (a, b) => a.rangeFromOwn - b.rangeFromOwn,
+  );
+  const currentIndex = groups.findIndex((group) => group.id === state.selectedGroupId);
+  const nextIndex =
+    currentIndex < 0
+      ? 0
+      : (currentIndex + direction + groups.length) % groups.length;
+  selectGroup(groups[nextIndex].id);
 }
 
 function selectGroup(groupId) {
@@ -945,6 +980,11 @@ dom.ttsEnabled.addEventListener('change', () => {
 
 dom.voiceSelect.addEventListener('change', () => {
   settings.voiceURI = dom.voiceSelect.value;
+  saveSettings();
+});
+
+dom.flightVoiceSelect.addEventListener('change', () => {
+  settings.flightVoiceURI = dom.flightVoiceSelect.value;
   saveSettings();
 });
 

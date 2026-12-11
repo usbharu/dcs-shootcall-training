@@ -11,7 +11,7 @@ DCS F/A-18C の **SAページ** と **RDR ATTKページ** を模した画面で�
 - SAページ / RDR ATTKページを Canvas で再現
 - RDR ATTK左上に **L&S目標のB/E** と **TDCカーソルのB/E** を表示
 - 自機の位置・機首方位・ブルズアイ・2〜4個の HOSTILE グループをランダム生成
-- TAC C2「GAMBLER」の PICTURE と TARGET 指示を **TTS + 文字**で送信
+- TAC C2「GAMBLER」の PICTURE と TARGET 指示を **TTS + 文字**で送信（C2/別フライトとイントラで声を分離）
 - フライトリーード「-1/-3」の PICTURE 要求と、別グループへの TARGETED を交信
 - 1/3の確率でSORTシナリオ。両エレメントがグループ内を東西に分担し、SORTEDを交信
 - RDR ATTKに **EXP**（L&S中心10 nm拡大）。SORT時は2接触を東西に表示
@@ -78,7 +78,7 @@ pnpm run deploy
 
 1. **Start** を押す（TTS のユーザー操作解錠を兼ねます）
 2. C2 の PICTURE、フライトリーードの PICTURE 要求、TARGET 指示を確認する（SORT時はSORT指示も）
-3. SAページで HAFU をクリック／タップ、または矢印キーで選択する
+3. SAページで HAFU をクリック／タップ、または矢印キーで選択する（矢印は距離順、左/上=前、右/下=次）
 4. 右下 TUC の **BE** と高度、または RDR ATTK 左上の **L&S BE** を読む（**BRA は自機基準なので混同しない**）
 5. SORT時は RDR ATTK の **EXP**（`E`）でL&Sを拡大し、担当側を確認する
 6. 「答えを表示」ボタンを押す（Space でも可。もう一度押すと隠れます）
@@ -184,7 +184,7 @@ TWENTY-FIVE THOUSAND, HOSTILE.
 - **C2 PICTURE の情報量**：Easy（全グループに B/E） / Hard（アンカー以外は B/E 省略）
 - **SAページの向き**：Heading up（初期値） / North up
 - **別フライトの割り込み**：ON（初期値） / OFF。次のシナリオから反映
-- **TTS**：ON/OFF、声、速度
+- **TTS**：ON/OFF、C2 voice、Flight voice、速度
 - 難易度と別フライトの割り込みは次のシナリオから反映されます。その他の設定は即時反映です。
 
 ## URL パラメータ

@@ -34,6 +34,7 @@ export class RadarPage {
     this.canvas = canvas;
     this.onSelectGroup = callbacks.onSelectGroup ?? (() => {});
     this.onHoverGroup = callbacks.onHoverGroup ?? (() => {});
+    this.onStepGroup = callbacks.onStepGroup ?? (() => {});
     this.state = {
       scenario: null,
       selectedGroupId: null,
@@ -42,6 +43,7 @@ export class RadarPage {
     };
     this.hoverGroupId = null;
     this.tdc = null;
+    this.expandedTdc = null;
     this.lastSelectedGroupId = null;
     this.layout = null;
     this.renderPending = false;
@@ -50,9 +52,11 @@ export class RadarPage {
 
   setState(partial) {
     const newScenario = Boolean(partial.scenario && partial.scenario !== this.state.scenario);
+    const wasExpanded = this.state.expanded;
     if (newScenario) {
       this.hoverGroupId = null;
       this.tdc = this.defaultTdc(partial.scenario);
+      this.expandedTdc = null;
       this.lastSelectedGroupId = null;
     }
     this.state = { ...this.state, ...partial };
@@ -61,9 +65,23 @@ export class RadarPage {
     if (!newScenario && selectedId !== this.lastSelectedGroupId) {
       if (selectedId) {
         const group = this.scenario()?.groups.find((item) => item.id === selectedId);
-        if (group) this.tdc = { x: group.x, y: group.y };
+        if (group) {
+          this.tdc = { x: group.x, y: group.y };
+          this.expandedTdc = { x: group.x, y: group.y };
+        }
+      } else {
+        this.expandedTdc = null;
       }
       this.lastSelectedGroupId = selectedId;
+    }
+    if (this.state.expanded && this.expandedTdc === null) {
+      const selected = this.selectedGroup();
+      if (selected) this.expandedTdc = { x: selected.x, y: selected.y };
+    }
+    if (wasExpanded && !this.state.expanded) {
+      const selected = this.selectedGroup();
+      if (selected) this.tdc = { x: selected.x, y: selected.y };
+      this.expandedTdc = null;
     }
     this.requestRender();
   }
@@ -80,6 +98,7 @@ export class RadarPage {
     const scenario = this.scenario();
     if (!scenario) return null;
     if (this.state.expanded) {
+      if (this.expandedTdc) return this.expandedTdc;
       const selected = this.selectedGroup();
       if (selected) return { x: selected.x, y: selected.y };
     }
@@ -248,6 +267,26 @@ export class RadarPage {
     return bestDistance <= Math.max(18 * this.layout.unit, 22) ? best : null;
   }
 
+  sortContactHitTest(event) {
+    if (!this.state.expanded) return null;
+    const selected = this.selectedGroup();
+    const sort = this.scenario()?.sort;
+    if (!selected || !sort || sort.targetGroupId !== selected.id) return null;
+    const point = this.eventPoint(event);
+    let best = null;
+    let bestDistance = Infinity;
+    for (const contact of sort.contacts) {
+      const world = { x: selected.x + contact.offsetNm, y: selected.y };
+      const screen = this.toScreenPoint(world);
+      const distance = Math.hypot(screen.x - point.x, screen.y - point.y);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = { group: selected, contact, world };
+      }
+    }
+    return bestDistance <= Math.max(18 * this.layout.unit, 22) ? best : null;
+  }
+
   bindEvents() {
     this.canvas.addEventListener('pointermove', (event) => {
       if (event.pointerType === 'touch') return;
@@ -263,11 +302,15 @@ export class RadarPage {
         changed = true;
       }
       if (this.state.expanded) {
+        const contactHit = hit ? null : this.sortContactHitTest(event);
         if (hit) {
-          this.tdc = { x: hit.x, y: hit.y };
+          this.expandedTdc = { x: hit.x, y: hit.y };
+          changed = true;
+        } else if (contactHit) {
+          this.expandedTdc = contactHit.world;
           changed = true;
         }
-        this.canvas.style.cursor = hit ? 'pointer' : 'default';
+        this.canvas.style.cursor = hit || contactHit ? 'pointer' : 'default';
         if (changed) this.requestRender();
         return;
       }
@@ -300,11 +343,20 @@ export class RadarPage {
       const hit = this.hitTest(event);
       if (hit) {
         this.tdc = { x: hit.x, y: hit.y };
+        this.expandedTdc = { x: hit.x, y: hit.y };
         this.onSelectGroup(hit.id);
         this.requestRender();
         return;
       }
-      if (this.state.expanded) return;
+      if (this.state.expanded) {
+        const contactHit = this.sortContactHitTest(event);
+        if (contactHit) {
+          this.expandedTdc = contactHit.world;
+          this.onSelectGroup(contactHit.group.id);
+          this.requestRender();
+        }
+        return;
+      }
       const point = this.eventPoint(event);
       const world = this.toWorldFromScreen(point.x, point.y);
       if (world) {
@@ -318,12 +370,8 @@ export class RadarPage {
       if (!scenario || scenario.groups.length === 0) return;
       if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
       event.preventDefault();
-      const groups = scenario.groups;
-      const currentIndex = groups.findIndex((group) => group.id === this.state.selectedGroupId);
       const direction = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1;
-      const nextIndex =
-        currentIndex < 0 ? 0 : (currentIndex + direction + groups.length) % groups.length;
-      this.onSelectGroup(groups[nextIndex].id);
+      this.onStepGroup(direction);
     });
   }
 
@@ -774,8 +822,8 @@ export class RadarPage {
       }
     }
 
-    const lsPos = this.toScreen(selected);
-    this.drawTdcCursor(ctx, lsPos.x, lsPos.y, u);
+    const tdcPos = this.toScreenPoint(this.currentTdc());
+    this.drawTdcCursor(ctx, tdcPos.x, tdcPos.y, u);
 
     this.renderBullseyeReadout(ctx, layout, selected);
     text(ctx, `Vc ${formatSigned(this.closureRate(selected))}`, right - 3 * u, bottom - 8 * u, {

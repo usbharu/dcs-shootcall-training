@@ -357,7 +357,7 @@
         <summary>Controls</summary>
         <div class="sheet-body">
           <ul>
-            <li>HAFUをクリックまたはタップ、または矢印キーで目標を選択。</li>
+            <li>HAFUをクリックまたはタップで目標を選択。矢印キーは距離順（ランク順）に目標を送り、左/上=前、右/下=次。</li>
             <li>僚機（フライトリーード -1/-3）の PICTURE 要求と TARGETED も交信されます。TARGETED は別グループです。</li>
             <li>SORTシナリオでは、リーードのSORT指示後に <code>SORTED &lt;SIDE&gt;, &lt;GROUP&gt;</code> を送り、FOX 3は単独でコールします。</li>
             <li>解答ボタンで模範解答を表示／非表示。Spaceキーでも切り替え可。</li>
@@ -427,14 +427,18 @@
         </fieldset>
 
         <fieldset>
-          <legend>TAC C2 voice</legend>
+          <legend>Radio voices</legend>
           <label class="switch-row">
             <input type="checkbox" id="tts-enabled" />
             <span>Web Speech APIでC2コールを読み上げる</span>
           </label>
           <label class="select-row">
-            <span>Voice</span>
+            <span>C2 voice</span>
             <select id="voice-select"></select>
+          </label>
+          <label class="select-row">
+            <span>Flight voice</span>
+            <select id="flight-voice-select"></select>
           </label>
           <label class="range-row">
             <span>Rate</span>
