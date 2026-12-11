@@ -98,12 +98,12 @@ const dom = {
   c2Validation: getElement('c2-validation'),
   c2ValidationText: getElement('c2-validation-text'),
   tdcStatus: getElement('tdc-status'),
-  answerPanel: document.querySelector('.answer-panel'),
   answerStage: getElement('answer-stage'),
   answerIdle: getElement('answer-idle'),
   answerContent: getElement('answer-content'),
   readingGuideBody: getElement('reading-guide-body'),
   revealBtn: getElement('reveal-btn'),
+  revealLabel: getElement('reveal-label'),
   nextScenario: getElement('next-scenario'),
   startDialog: getElement('start-dialog'),
   startBtn: getElement('start-btn'),
@@ -132,7 +132,6 @@ const state = {
   c2TargetReceived: false,
   answerVisible: false,
   speaking: false,
-  holdSource: null,
   validation: null,
   generationError: null,
   scenarioNumber: 0,
@@ -358,7 +357,6 @@ async function playC2Sequence({ replay = false } = {}) {
         window.setTimeout(() => {
           if (token !== state.c2RunToken) return;
           selectGroup(message.targetGroupId);
-          dom.revealBtn.classList.add('is-held');
           showAnswer();
         }, 300);
       }
@@ -455,8 +453,8 @@ function renderIdleState() {
   dom.answerIdle.hidden = false;
   dom.answerStage.classList.remove('is-active');
 
-  let title = '押している間、模範解答を表示します。';
-  let detail = 'SAページで目標をTDCしてから、長押ししてください。';
+  let title = '答えボタンで模範解答を表示します。';
+  let detail = 'SAページで目標をTDCしてから、ボタンを押してください。';
   let statusClass = '';
   if (state.generationError && !state.scenario) {
     title = 'シナリオを生成できませんでした。';
@@ -472,7 +470,7 @@ function renderIdleState() {
     title = 'SAページで目標をTDCしてください。';
     detail = 'HAFUをクリックまたはタップ、矢印キーでも選択できます。';
   } else {
-    title = '押している間、模範解答を表示します。';
+    title = '答えボタンで模範解答を表示します。';
     detail = 'C2 targetと照合しながら発音してください。';
   }
 
@@ -559,6 +557,12 @@ function renderAnswer(scenario, selected, answer, matches) {
   dom.answerStage.classList.add('is-active');
 }
 
+function setAnswerButtonState(visible) {
+  dom.revealBtn.classList.toggle('is-revealed', visible);
+  dom.revealBtn.setAttribute('aria-pressed', visible ? 'true' : 'false');
+  dom.revealLabel.textContent = visible ? '答えを隠す' : '答えを表示';
+}
+
 function showAnswer() {
   if (state.answerVisible) return;
   if (!state.scenario) {
@@ -597,6 +601,7 @@ function showAnswer() {
     `;
     dom.answerStage.classList.add('is-active');
     state.answerVisible = true;
+    setAnswerButtonState(true);
     renderChrome();
     showToast('ショットコールの検証に失敗しました', true);
     return;
@@ -605,9 +610,7 @@ function showAnswer() {
   state.answerVisible = true;
   const matches = selected.id === state.scenario.c2TargetGroupId;
   renderAnswer(state.scenario, selected, report.answer, matches);
-  dom.answerPanel.classList.add('is-held');
-  dom.revealBtn.classList.add('is-held');
-  dom.revealBtn.setAttribute('aria-pressed', 'true');
+  setAnswerButtonState(true);
   console.info('[SHOT CALL VALIDATION] OK', {
     group: selected.name,
     be: report.answer.beDigits,
@@ -620,9 +623,7 @@ function showAnswer() {
 
 function hideAnswer() {
   state.answerVisible = false;
-  dom.answerPanel.classList.remove('is-held');
-  dom.revealBtn.classList.remove('is-held');
-  dom.revealBtn.setAttribute('aria-pressed', 'false');
+  setAnswerButtonState(false);
   dom.answerStage.classList.remove('is-active');
   dom.answerContent.hidden = true;
   dom.answerContent.innerHTML = '';
@@ -631,20 +632,12 @@ function hideAnswer() {
   renderChrome();
 }
 
-function endHold() {
-  state.holdSource = null;
-  dom.revealBtn.classList.remove('is-held');
-  hideAnswer();
-}
-
-function endPointerHold() {
-  if (state.holdSource !== 'pointer') return;
-  endHold();
-}
-
-function endKeyboardHold() {
-  if (state.holdSource !== 'keyboard') return;
-  endHold();
+function toggleAnswer() {
+  if (state.answerVisible) {
+    hideAnswer();
+  } else {
+    showAnswer();
+  }
 }
 
 function renderChrome() {
@@ -815,7 +808,6 @@ function openSettings() {
 }
 
 function startNextScenario() {
-  endHold();
   startNewScenario();
 }
 
@@ -903,53 +895,12 @@ dom.voiceTest.addEventListener('click', () => {
   renderChrome();
 });
 
-/* Hold-to-reveal: pointer */
+/* Answer toggle: pointer and native button activation */
 
-dom.revealBtn.addEventListener('pointerdown', (event) => {
-  if (event.button !== undefined && event.button !== 0) return;
-  event.preventDefault();
-  state.holdSource = 'pointer';
-  dom.revealBtn.classList.add('is-held');
-  try {
-    dom.revealBtn.setPointerCapture(event.pointerId);
-  } catch {
-    // Pointer capture is optional.
-  }
-  showAnswer();
-});
-
-dom.revealBtn.addEventListener('pointerup', endPointerHold);
-dom.revealBtn.addEventListener('pointercancel', endPointerHold);
-dom.revealBtn.addEventListener('pointerleave', endPointerHold);
-dom.revealBtn.addEventListener('lostpointercapture', endPointerHold);
-
-window.addEventListener('pointerup', endPointerHold);
-window.addEventListener('pointercancel', endPointerHold);
+dom.revealBtn.addEventListener('click', toggleAnswer);
 
 dom.revealBtn.addEventListener('contextmenu', (event) => {
   event.preventDefault();
-});
-
-/* Hold-to-reveal: keyboard */
-
-dom.revealBtn.addEventListener('keydown', (event) => {
-  if (event.code !== 'Space') return;
-  event.preventDefault();
-  if (event.repeat) return;
-  state.holdSource = 'keyboard';
-  dom.revealBtn.classList.add('is-held');
-  showAnswer();
-});
-
-dom.revealBtn.addEventListener('keyup', (event) => {
-  if (event.code !== 'Space') return;
-  event.preventDefault();
-  endKeyboardHold();
-});
-
-window.addEventListener('blur', endHold);
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) endHold();
 });
 
 /* Global keyboard shortcuts */
@@ -961,9 +912,7 @@ document.addEventListener('keydown', (event) => {
     if (['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(tag)) return;
     if (event.repeat) return;
     event.preventDefault();
-    state.holdSource = 'keyboard';
-    dom.revealBtn.classList.add('is-held');
-    showAnswer();
+    toggleAnswer();
     return;
   }
 
@@ -976,16 +925,9 @@ document.addEventListener('keydown', (event) => {
     return;
   }
 
-  if (event.key === 'Escape' && !isDialogOpen()) {
-    endHold();
+  if (event.key === 'Escape' && !isDialogOpen() && state.answerVisible) {
+    hideAnswer();
   }
-});
-
-document.addEventListener('keyup', (event) => {
-  if (event.code !== 'Space') return;
-  if (state.holdSource !== 'keyboard') return;
-  event.preventDefault();
-  endKeyboardHold();
 });
 
 window.addEventListener('beforeunload', () => {

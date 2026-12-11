@@ -150,9 +150,9 @@
             <div class="answer-content" id="answer-content" hidden aria-live="polite"></div>
           </div>
 
-          <button id="reveal-btn" class="hold-btn" type="button" aria-pressed="false">
-            <span class="hold-label">押している間、答えを表示</span>
-            <span class="hold-sub">Press and hold, or hold Space</span>
+          <button id="reveal-btn" class="hold-btn" type="button" aria-pressed="false" aria-controls="answer-content">
+            <span class="hold-label" id="reveal-label">答えを表示</span>
+            <span class="hold-sub"><span>クリック</span><span class="hold-key"> / Space</span></span>
           </button>
 
           <details class="reading-guide" id="reading-guide">
@@ -215,8 +215,8 @@
         <li>
           <span class="step-number">03</span>
           <div>
-            <h3>答えボタンを長押しする</h3>
-            <p>押している間だけ模範解答とC2指示との一致判定が表示されます。</p>
+            <h3>答えボタンを押す</h3>
+            <p>模範解答とC2指示との一致判定が表示されます。もう一度押すと隠せます。</p>
           </div>
         </li>
       </ol>
@@ -323,7 +323,7 @@
         <div class="sheet-body">
           <ul>
             <li>HAFUをクリックまたはタップ、または矢印キーで目標を選択。</li>
-            <li>解答ボタンを押している間だけ模範解答を表示。Spaceキー長押しでも可。</li>
+            <li>解答ボタンで模範解答を表示／非表示。Spaceキーでも切り替え可。</li>
             <li><kbd>N</kbd>で次のシナリオ。C2の再送も可能。</li>
             <li>設定で難易度、SAページの向き、TTSの声を変更できます。</li>
           </ul>

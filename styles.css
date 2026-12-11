@@ -1,5 +1,5 @@
 /* Hallmark · shape: app screen · genre: atmospheric · theme: Darkroom, green colourway (deal 1/3, seed two-display-flight-simulator-shoot-call-2f5c·25e325a2·2026-12-11·r0) · redesign: full
- * nav: topbar with wordmark and ship data · signature: the two live SA and RDR ATTK instrument plates · states: standby, transmitting, target received, selection, answer held, generation error · darkroom: green, no grain, no motion
+ * nav: topbar with wordmark and ship data · signature: the two live SA and RDR ATTK instrument plates · states: standby, transmitting, target received, selection, answer shown, generation error · darkroom: green, no grain, no motion
  * axes: dark/display-condensed/chromatic-green · posture: restrained · contrast: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P5 H4 E4 S5 R4 V4 · weakest: E, the console rail; cut every effect and put the answer beside the transcript */
 /* Hallmark · dismissed F3 · display heads are short single lines at 375 to 1920; balance would not change a line */
@@ -797,7 +797,7 @@ main {
 }
 
 .hold-btn:active,
-.hold-btn.is-held {
+.hold-btn.is-revealed {
   background: var(--color-accent-deep);
   color: var(--color-ink);
 }
@@ -823,7 +823,7 @@ main {
 
 .hold-btn:hover .hold-sub,
 .hold-btn:active .hold-sub,
-.hold-btn.is-held .hold-sub {
+.hold-btn.is-revealed .hold-sub {
   color: var(--color-ink-2);
 }
 
@@ -1420,6 +1420,10 @@ dialog.sheet h2 {
 @media (max-width: 52rem) {
   .instrument-board {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hold-key {
+    display: none;
   }
 
   .ship-data {
