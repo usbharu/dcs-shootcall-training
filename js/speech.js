@@ -18,6 +18,12 @@ export class SpeechEngine {
     this.voices = [];
     this.activeToken = 0;
     this.pendingResolve = null;
+    this.voicesLoaded = false;
+    this.resolveVoices = null;
+    this.voicesReady = new Promise((resolve) => {
+      this.resolveVoices = resolve;
+    });
+    globalThis.setTimeout(() => this.resolveVoices?.(), 1200);
 
     if (this.supported) {
       this.refreshVoices();
@@ -42,6 +48,10 @@ export class SpeechEngine {
       return score(a) - score(b) || a.name.localeCompare(b.name);
     });
     this.voices = english;
+    if (english.length) {
+      this.voicesLoaded = true;
+      this.resolveVoices?.();
+    }
     this.onVoicesChanged(english);
   }
 
@@ -78,15 +88,17 @@ export class SpeechEngine {
     }
   }
 
-  speak(value, handlers = {}, net = 'c2') {
+  async speak(value, handlers = {}, net = 'c2') {
     const textValue = String(value ?? '').trim();
     if (!this.supported || !textValue) {
       handlers.onStart?.();
       handlers.onEnd?.();
-      return Promise.resolve();
+      return;
     }
     const token = ++this.activeToken;
     this.pendingResolve?.();
+    await this.voicesReady;
+    if (token !== this.activeToken) return;
     return new Promise((resolve) => {
       let settled = false;
       let started = false;

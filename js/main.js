@@ -222,7 +222,7 @@ function syncTtsUi() {
   dom.voiceHint.textContent = !available
     ? 'このブラウザはTTS非対応です。C2コールは文字のみで表示します。'
     : speech.englishVoices().length
-      ? 'C2/別フライトとイントラ（HORNET）で声を分けられます。左右はクリック音で示します。'
+      ? 'TAC NETのHORNETはFlight voice、C2/別フライトはC2 voice、イントラはFlight voice。左右はクリック音で示します。'
       : '英語音声が見つかりません。ブラウザ既定の音声で読み上げます。';
 }
 
@@ -386,14 +386,11 @@ async function playC2Sequence({ replay = false } = {}) {
 
     if (settings.tts && speech.supported) {
       const minimumDelay = message.kind === 'picture' ? 1200 : 500;
-      const net =
-        message.speaker === state.scenario.controller ||
-        message.kind === 'flight-update'
-          ? 'c2'
-          : 'flight';
+      const net = message.net ?? 'c2';
+      const voiceNet = message.voice ?? net;
       if (settings.netCue) await netCue.play(net);
       await Promise.all([
-        speech.speak(message.speak, {}, net),
+        speech.speak(message.speak, {}, voiceNet),
         delay(minimumDelay),
       ]);
     } else {
@@ -1022,8 +1019,10 @@ dom.voiceTest.addEventListener('click', async () => {
   netCue.unlock();
   if (settings.netCue) await netCue.play('c2');
   await speech.speak('GAMBLER, radio check.', {}, 'c2');
+  if (settings.netCue) await netCue.play('c2');
+  await speech.speak('HORNET one one, GAMBLER, radio check.', {}, 'flight');
   if (settings.netCue) await netCue.play('flight');
-  await speech.speak('HORNET one one, radio check.', {}, 'flight');
+  await speech.speak('HORNET one two, radio check.', {}, 'flight');
   renderChrome();
 });
 

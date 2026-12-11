@@ -12,7 +12,7 @@ DCS F/A-18C の **SAページ** と **RDR ATTKページ** を模した画面で�
 - RDR ATTK左上に **L&S目標のB/E** と **TDCカーソルのB/E** を表示
 - 自機の位置・機首方位・ブルズアイ・2〜4個の HOSTILE グループをランダム生成
 - TAC C2「GAMBLER」の PICTURE と TARGET 指示を **TTS + 文字**で送信（C2/別フライトとイントラで声を分離）
-- TAC NET/別フライトは**左**、イントラは**右**のクリック音でネットを示す（音声自体は中央）
+- TAC NET/別フライトは**左**、イントラは**右**のクリック音。TAC NETのHORNETはFlight voice、C2/別フライトはC2 voice（音声自体は中央）
 - フライトリーード「-1/-3」の PICTURE 要求と、別グループへの TARGETED を交信
 - 1/3の確率でSORTシナリオ。両エレメントがグループ内を東西に分担し、SORTEDを交信
 - RDR ATTKに **EXP**（L&S中心10 nm拡大）。SORT時は2接触を東西に表示
@@ -88,7 +88,7 @@ pnpm run deploy
 
 C2 コールは「C2 再送」でいつでも聞き直せます。
 
-TAC NET/別フライトは左、イントラ（HORNET）は右のクリック音で示します。声はSetupのC2 voice / Flight voiceで分離できます（Web Speech APIの音声自体は中央）。
+TAC NET/別フライトは左、イントラ（HORNET）は右のクリック音で示します。TAC NETではC2/別フライトがC2 voice、HORNETがFlight voice、イントラはFlight voiceです（Web Speech APIの音声自体は中央）。
 
 PICTURE は TAC C2 のブロードキャスト（`GAMBLER, ...`）、TARGET は指示対象のコールサイン（`HORNET 1-2, TARGET ...`）で送られます。プレイヤーは **-2 か -4** の僚機、フライトリーードは **-1 か -3** です。フライトリーードの TARGETED はプレイヤーとは別のグループを指すため、自分の TARGET と混同しないでください。
 

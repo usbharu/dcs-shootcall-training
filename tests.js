@@ -112,6 +112,11 @@ try {
         picture.text,
       );
       check(
+        `scenario ${seed} ${difficulty} C2 net and voice`,
+        picture.net === 'c2' && picture.voice === 'c2',
+        `${picture.net}/${picture.voice}`,
+      );
+      check(
         `scenario ${seed} ${difficulty} target directive`,
         directive.text === `${scenario.callsign}, TARGET ${scenario.c2TargetName}.`,
         directive.text,
@@ -145,6 +150,14 @@ try {
         pictureRequest.text,
       );
       check(
+        `scenario ${seed} ${difficulty} HORNET TAC NET uses Flight voice`,
+        pictureRequest.net === 'c2' &&
+          pictureRequest.voice === 'flight' &&
+          leadTargeted.net === 'c2' &&
+          leadTargeted.voice === 'flight',
+        `${pictureRequest.net}/${pictureRequest.voice}`,
+      );
+      check(
         `scenario ${seed} ${difficulty} flight lead targets a different group`,
         leadTargeted.targetGroupId !== scenario.c2TargetGroupId,
         leadTargeted.targetName,
@@ -162,6 +175,12 @@ try {
         scenario.otherFlightMessage?.kind === 'flight-update' &&
           scenario.otherFlightMessage.speaker === scenario.otherFlight.callsign,
         scenario.otherFlightMessage?.text,
+      );
+      check(
+        `scenario ${seed} ${difficulty} other flight TAC NET uses C2 voice`,
+        scenario.otherFlightMessage?.net === 'c2' &&
+          scenario.otherFlightMessage?.voice === 'c2',
+        `${scenario.otherFlightMessage?.net}/${scenario.otherFlightMessage?.voice}`,
       );
       check(
         `scenario ${seed} ${difficulty} other flight ignores the picture groups`,
@@ -190,6 +209,13 @@ try {
           scenario.sortAck?.text ===
             `${scenario.callsign}, SORTED ${scenario.sort.playerSide}, ${scenario.sort.targetName}.`,
           scenario.sortAck?.text,
+        );
+        check(
+          `scenario ${seed} ${difficulty} SORT intra uses Flight voice`,
+          scenario.sortMessages.every(
+            (message) => message.net === 'flight' && message.voice === 'flight',
+          ),
+          scenario.sortMessages.map((message) => `${message.net}/${message.voice}`).join(','),
         );
         check(
           `scenario ${seed} ${difficulty} SORT element sides differ`,

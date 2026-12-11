@@ -338,6 +338,14 @@ function validateC2Messages(scenario, addError) {
   if (picture.speaker !== scenario.controller || directive.speaker !== scenario.controller) {
     addError('C2 speaker is not the controller');
   }
+  if (
+    picture.net !== 'c2' ||
+    picture.voice !== 'c2' ||
+    directive.net !== 'c2' ||
+    directive.voice !== 'c2'
+  ) {
+    addError('C2 net/voice mapping is wrong');
+  }
 
   const expectedMessages = buildC2Messages(scenario, difficulty);
   if (JSON.stringify(expectedMessages) !== JSON.stringify(c2Messages)) {
@@ -515,6 +523,14 @@ function validateFlightMessages(scenario, addError) {
   if (pictureRequest.speaker !== flightLead || targeting.speaker !== flightLead) {
     addError('Flight comms speaker is not the flight lead');
   }
+  if (
+    pictureRequest.net !== 'c2' ||
+    pictureRequest.voice !== 'flight' ||
+    targeting.net !== 'c2' ||
+    targeting.voice !== 'flight'
+  ) {
+    addError('Flight lead net/voice mapping is wrong');
+  }
 
   const expected = buildFlightMessages(scenario);
   if (JSON.stringify(expected) !== JSON.stringify(flightMessages)) {
@@ -573,6 +589,9 @@ function validateFlightMessages(scenario, addError) {
       }
       if (otherFlightMessage.speaker !== otherFlight.callsign) {
         addError('Other flight update speaker mismatch');
+      }
+      if (otherFlightMessage.net !== 'c2' || otherFlightMessage.voice !== 'c2') {
+        addError('Other flight net/voice mapping is wrong');
       }
       if (groups.some((group) => otherFlightMessage.text.includes(group.name))) {
         addError('Other flight update must not reference a PICTURE GROUP');
@@ -697,6 +716,9 @@ function validateSort(scenario, addError) {
   }
 
   for (const message of sortMessages ?? []) {
+    if (message.net !== 'flight' || message.voice !== 'flight') {
+      addError('SORT net/voice mapping is wrong');
+    }
     for (const field of ['text', 'speak']) {
       const token = forbiddenToken(message[field]);
       if (token) addError(`SORT ${message.kind} ${field} contains forbidden token ${token}`);
