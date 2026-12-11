@@ -46,6 +46,12 @@ function contactsFillIn(group) {
   return '';
 }
 
+export function displayCallsign(value) {
+  return String(value)
+    .toLowerCase()
+    .replace(/(^|[\s-])([a-z0-9])/g, (_, prefix, character) => `${prefix}${character.toUpperCase()}`);
+}
+
 export function resolveTrackMode(groups) {
   if (groups.every((group) => group.aspect === 'HOT')) {
     return { trackMode: 'OMIT', commonTrack: null };
@@ -119,8 +125,8 @@ export function buildC2Messages(scenario, difficulty = scenario.difficulty) {
     };
   });
 
-  const pictureText = `${scenario.callsign}, ${formationCall} ${pictureGroups.map((group) => group.textLine).join(' ')}`;
-  const pictureSpeak = `${formatCallsignForSpeech(scenario.callsign)}, ${formationCall} ${pictureGroups
+  const pictureText = `${scenario.controller}, ${formationCall} ${pictureGroups.map((group) => group.textLine).join(' ')}`;
+  const pictureSpeak = `${formatCallsignForSpeech(scenario.controller)}, ${formationCall} ${pictureGroups
     .map((group) => group.speakLine)
     .join(' ')}`;
 
@@ -128,6 +134,7 @@ export function buildC2Messages(scenario, difficulty = scenario.difficulty) {
     id: 'picture',
     kind: 'picture',
     speaker: scenario.controller,
+    speakerLabel: displayCallsign(scenario.controller),
     difficulty,
     formationCall,
     trackMode,
@@ -145,6 +152,7 @@ export function buildC2Messages(scenario, difficulty = scenario.difficulty) {
     id: 'target',
     kind: 'target',
     speaker: scenario.controller,
+    speakerLabel: displayCallsign(scenario.controller),
     targetGroupId: target.id,
     targetName: target.name,
     text: targetText,
@@ -152,6 +160,45 @@ export function buildC2Messages(scenario, difficulty = scenario.difficulty) {
   };
 
   return [picture, directive];
+}
+
+export function buildFlightMessages(scenario) {
+  const { groups, wingman, controller, c2TargetGroupId } = scenario;
+  if (!wingman) {
+    throw new Error('Cannot build flight comms without a wingman callsign');
+  }
+  const target = groups.find((group) => group.id === c2TargetGroupId);
+  if (!target) {
+    throw new Error(`C2 target group not found: ${c2TargetGroupId}`);
+  }
+  const wingmanTarget = [...groups]
+    .filter((group) => group.id !== c2TargetGroupId)
+    .sort((a, b) => a.rangeFromOwn - b.rangeFromOwn)[0];
+  if (!wingmanTarget) {
+    throw new Error('Cannot build wingman comms without a non-target GROUP');
+  }
+
+  const pictureRequest = {
+    id: 'wingman-picture-request',
+    kind: 'picture-request',
+    speaker: wingman,
+    speakerLabel: displayCallsign(wingman),
+    text: `${controller}, ${wingman}, PICTURE.`,
+    speak: `${formatCallsignForSpeech(controller)}, ${formatCallsignForSpeech(wingman)}, PICTURE.`,
+  };
+
+  const targeting = {
+    id: 'wingman-targeted',
+    kind: 'targeted',
+    speaker: wingman,
+    speakerLabel: displayCallsign(wingman),
+    targetGroupId: wingmanTarget.id,
+    targetName: wingmanTarget.name,
+    text: `${wingman}, TARGETED ${wingmanTarget.name}.`,
+    speak: `${formatCallsignForSpeech(wingman)}, TARGETED ${wingmanTarget.name}.`,
+  };
+
+  return [pictureRequest, targeting];
 }
 
 export function buildShotCall(scenario, group) {

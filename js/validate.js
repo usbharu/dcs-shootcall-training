@@ -9,6 +9,7 @@ import {
 } from './geometry.js';
 import {
   buildC2Messages,
+  buildFlightMessages,
   buildFormationCall,
   buildShotCall,
   buildTargetingAck,
@@ -425,11 +426,11 @@ function validateC2Messages(scenario, addError) {
     scenario.formation,
     trackMode === 'COMMON' ? commonTrack : null,
   );
-  if (!picture.text.startsWith(`${callsign}, ${formationCall}`)) {
-    addError('C2 PICTURE does not start with the correct formation call');
+  if (!picture.text.startsWith(`${scenario.controller}, ${formationCall}`)) {
+    addError('C2 PICTURE does not start with the controller callsign and formation call');
   }
-  if (!picture.speak.startsWith(`${formatCallsignForSpeech(callsign)}, ${formationCall}`)) {
-    addError('C2 PICTURE speech does not start with the correct formation call');
+  if (!picture.speak.startsWith(`${formatCallsignForSpeech(scenario.controller)}, ${formationCall}`)) {
+    addError('C2 PICTURE speech does not start with the controller callsign and formation call');
   }
   if (trackMode === 'OMIT') {
     if (picture.text.includes('TRACK ')) addError('C2 PICTURE voices TRACK while all GROUPs are HOT');
@@ -461,6 +462,88 @@ function validateC2Messages(scenario, addError) {
     for (const field of ['text', 'speak']) {
       const token = forbiddenToken(message[field]);
       if (token) addError(`C2 ${message.kind} ${field} contains forbidden token ${token}`);
+    }
+  }
+}
+
+function validateFlightMessages(scenario, addError) {
+  const {
+    groups,
+    callsign,
+    wingman,
+    controller,
+    c2TargetGroupId,
+    c2Messages,
+    flightMessages,
+    radioSequence,
+  } = scenario;
+
+  if (!wingman || wingman === callsign || wingman === controller) {
+    addError('Wingman callsign is missing or conflicts with the player or controller');
+    return;
+  }
+  if (!Array.isArray(flightMessages) || flightMessages.length !== 2) {
+    addError('Flight comms must contain a PICTURE request and a TARGETED update');
+    return;
+  }
+
+  const [pictureRequest, targeting] = flightMessages;
+  if (pictureRequest.kind !== 'picture-request' || targeting.kind !== 'targeted') {
+    addError('Flight comms order must be PICTURE request then TARGETED');
+  }
+  if (pictureRequest.speaker !== wingman || targeting.speaker !== wingman) {
+    addError('Flight comms speaker is not the wingman');
+  }
+
+  const expected = buildFlightMessages(scenario);
+  if (JSON.stringify(expected) !== JSON.stringify(flightMessages)) {
+    addError('Stored flight comms are stale or inconsistent with scenario data');
+  }
+
+  if (pictureRequest.text !== `${controller}, ${wingman}, PICTURE.`) {
+    addError('Wingman PICTURE request text mismatch');
+  }
+  if (
+    pictureRequest.speak !==
+    `${formatCallsignForSpeech(controller)}, ${formatCallsignForSpeech(wingman)}, PICTURE.`
+  ) {
+    addError('Wingman PICTURE request speech mismatch');
+  }
+
+  if (targeting.targetGroupId === c2TargetGroupId) {
+    addError('Wingman TARGETED must not use the player TARGET GROUP');
+  }
+  const wingmanTarget = groups.find((group) => group.id === targeting.targetGroupId);
+  if (!wingmanTarget) {
+    addError('Wingman TARGETED GROUP does not exist');
+  } else {
+    if (targeting.targetName !== wingmanTarget.name) {
+      addError('Wingman TARGETED name mismatch');
+    }
+    if (targeting.text !== `${wingman}, TARGETED ${wingmanTarget.name}.`) {
+      addError('Wingman TARGETED text mismatch');
+    }
+    if (
+      targeting.speak !==
+      `${formatCallsignForSpeech(wingman)}, TARGETED ${wingmanTarget.name}.`
+    ) {
+      addError('Wingman TARGETED speech mismatch');
+    }
+  }
+
+  if (!Array.isArray(radioSequence) || radioSequence.length !== 4) {
+    addError('Radio sequence must contain four transmissions');
+  } else {
+    const expectedSequence = [pictureRequest, ...c2Messages, targeting];
+    if (JSON.stringify(radioSequence) !== JSON.stringify(expectedSequence)) {
+      addError('Radio sequence is stale or out of order');
+    }
+  }
+
+  for (const message of flightMessages) {
+    for (const field of ['text', 'speak']) {
+      const token = forbiddenToken(message[field]);
+      if (token) addError(`Flight ${message.kind} ${field} contains forbidden token ${token}`);
     }
   }
 }
@@ -565,6 +648,7 @@ export function validateC2Communications(scenario) {
   validateGroupNaming(scenario, addError);
   validateFormationGeometry(scenario, addError);
   validateC2Messages(scenario, addError);
+  validateFlightMessages(scenario, addError);
   validateAnswers(scenario, addError);
 
   if (scenario.validation && !scenario.validation.ok) {
@@ -582,6 +666,7 @@ export function validateC2Communications(scenario) {
       formation: scenario.formation.kind,
       target: scenario.c2TargetName,
       messages: scenario.c2Messages?.length ?? 0,
+      radioMessages: scenario.radioSequence?.length ?? 0,
       checkedAt: new Date().toISOString(),
     },
   };

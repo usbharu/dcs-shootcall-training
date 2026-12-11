@@ -12,6 +12,8 @@ DCS F/A-18C の **SAページ** と **RDR ATTKページ** を模した画面で�
 - RDR ATTK左上に **L&S目標のB/E** と **TDCカーソルのB/E** を表示
 - 自機の位置・機首方位・ブルズアイ・2〜4個の HOSTILE グループをランダム生成
 - TAC C2「GAMBLER」の PICTURE と TARGET 指示を **TTS + 文字**で送信
+- 僚機「HORNET 1-2」の PICTURE 要求と、別グループへの TARGETED を交信
+- PICTURE は GAMBLER のブロードキャスト、TARGET は HORNET 1-1 宛ての指示
 - SAページで TDC を合わせ、右下 TUC の **BE（ブルズアイ基準）**と高度を読む
 - **答えボタンで**投射時の模範解答を表示／非表示
 - ボタン下の「読み方と結合形（答えを含む）」は答えを隠した後も開ける
@@ -72,7 +74,7 @@ pnpm run deploy
 ## 使い方
 
 1. **Start** を押す（TTS のユーザー操作解錠を兼ねます）
-2. C2 の PICTURE と TARGET 指示を確認する
+2. C2 の PICTURE と僚機 HORNET 1-2 の PICTURE 要求、TARGET 指示を確認する
 3. SAページで HAFU をクリック／タップ、または矢印キーで選択する
 4. 右下 TUC の **BE** と高度、または RDR ATTK 左上の **L&S BE** を読む（**BRA は自機基準なので混同しない**）
 5. 「答えを表示」ボタンを押す（Space でも可。もう一度押すと隠れます）
@@ -80,6 +82,17 @@ pnpm run deploy
 7. **次のシナリオ**（`N`）で新しいグループ群を生成する
 
 C2 コールは「C2 再送」でいつでも聞き直せます。
+
+PICTURE は TAC C2 のブロードキャスト（`GAMBLER, ...`）、TARGET は指示対象のコールサイン（`HORNET 1-1, TARGET ...`）で送られます。僚機 HORNET 1-2 の TARGETED はプレイヤーとは別のグループを指すため、自分の TARGET と混同しないでください。
+
+## 交信フォーマット（AFTTP）
+
+- **PICTURE**: TAC C2 からの情報通報。話者であるコントローラのコールサインで始まります（`GAMBLER, FOUR GROUP BOX, ...`）。AFTTP Ch.II §3c の informative transmission と、Ch.III §9 の PICTURE 例に準拠。
+- **PICTURE request**: 僚機からコントローラへの質問形式（`GAMBLER, HORNET 1-2, PICTURE.`）。AFTTP Ch.II §3b の interrogative transmission に準拠。
+- **TARGET**: 指示対象の機体コールサインで始まる directive（`HORNET 1-1, TARGET ...`）。AFTTP Ch.II §3a に準拠。
+- **TARGETED**: 情報通報。話者自身のコールサインで始まります（`HORNET 1-2, TARGETED NORTHEAST LEAD GROUP.`）。AFTTP Ch.V §5a-b に準拠。
+
+僚機 HORNET 1-2 は、プレイヤーの C2 TARGET とは**別のグループ**に TARGETED を送ります。同じグループを指すと自分のターゲットと混同するため、意図的に分けています。
 
 ## TARGET と FOX 3 の関係
 

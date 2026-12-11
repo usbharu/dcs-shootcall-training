@@ -260,23 +260,35 @@ function setTtsEnabled(enabled) {
   }
 }
 
+const RADIO_BADGES = {
+  picture: 'Picture',
+  target: 'Target',
+  'picture-request': 'Picture request',
+  targeted: 'Targeted',
+};
+
 function appendRadioMessage(message, index) {
   if (state.radioEmptyEl?.isConnected) {
     state.radioEmptyEl.remove();
     state.radioEmptyEl = null;
   }
+  const classes = ['radio-msg'];
+  if (message.kind === 'target') classes.push('is-target');
+  if (message.kind === 'picture-request' || message.kind === 'targeted') {
+    classes.push('is-flight');
+  }
   const article = document.createElement('article');
-  article.className = `radio-msg${message.kind === 'target' ? ' is-target' : ''}`;
+  article.className = classes.join(' ');
   article.dataset.index = String(index);
 
   const meta = document.createElement('div');
   meta.className = 'radio-meta';
   const speaker = document.createElement('span');
   speaker.className = 'speaker';
-  speaker.textContent = message.speaker === 'GAMBLER' ? 'Gambler' : message.speaker;
+  speaker.textContent = message.speakerLabel ?? message.speaker;
   const badge = document.createElement('span');
   badge.className = 'tx-badge';
-  badge.textContent = message.kind === 'picture' ? 'Picture' : 'Target';
+  badge.textContent = RADIO_BADGES[message.kind] ?? message.kind;
   meta.append(speaker, badge);
 
   const paragraph = document.createElement('p');
@@ -309,7 +321,7 @@ async function playC2Sequence({ replay = false } = {}) {
   dom.radioLog
     .querySelectorAll('.radio-msg.is-tx')
     .forEach((node) => node.classList.remove('is-tx'));
-  const messages = scenario.c2Messages;
+  const messages = scenario.radioSequence;
   let nodes = [];
 
   if (replay) {
@@ -430,6 +442,7 @@ function startNewScenario({ first = false } = {}) {
       track: group.trackName,
     })),
     messages: scenario.c2Messages.length,
+    radioMessages: scenario.radioSequence.length,
   });
   updateDebugPanel();
   playC2Sequence();
@@ -753,10 +766,10 @@ function updateDebugPanel() {
         </tr>`,
       )
       .join('');
-    const messageRows = scenario.c2Messages
+    const messageRows = scenario.radioSequence
       .map(
         (message) => `
-        <div><span class="debug-warn">${escapeHtml(message.kind === 'picture' ? 'Picture' : 'Target')}</span> ${escapeHtml(message.text)}</div>
+        <div><span class="debug-warn">${escapeHtml(RADIO_BADGES[message.kind] ?? message.kind)}</span> ${escapeHtml(message.text)}</div>
         <div class="debug-speak">Speak: ${escapeHtml(message.speak)}</div>`,
       )
       .join('');

@@ -17,6 +17,7 @@ import {
 } from './geometry.js';
 import {
   buildC2Messages,
+  buildFlightMessages,
   buildFormationCall,
   buildShotCall,
   buildTargetingAck,
@@ -41,6 +42,7 @@ const ASPECTS = [
 ];
 
 export const CALLSIGN = 'HORNET 1-1';
+export const WINGMAN = 'HORNET 1-2';
 export const CONTROLLER = 'GAMBLER';
 
 export function randomSeed() {
@@ -278,6 +280,7 @@ export function generateScenario({ seed = randomSeed(), difficulty = 'EASY' } = 
   const scenario = {
     seed: seed >>> 0,
     callsign: CALLSIGN,
+    wingman: WINGMAN,
     controller: CONTROLLER,
     difficulty,
     ownship,
@@ -292,6 +295,8 @@ export function generateScenario({ seed = randomSeed(), difficulty = 'EASY' } = 
     c2TargetGroupId: target.id,
     c2TargetName: target.name,
     c2Messages: [],
+    flightMessages: [],
+    radioSequence: [],
     answers: {},
     targetAnswer: null,
     targetingAck: null,
@@ -299,6 +304,12 @@ export function generateScenario({ seed = randomSeed(), difficulty = 'EASY' } = 
   };
 
   scenario.c2Messages = buildC2Messages(scenario, difficulty);
+  scenario.flightMessages = buildFlightMessages(scenario);
+  scenario.radioSequence = [
+    scenario.flightMessages[0],
+    ...scenario.c2Messages,
+    scenario.flightMessages[1],
+  ];
   scenario.answers = Object.fromEntries(
     groups.map((group) => [group.id, buildShotCall(scenario, group)]),
   );

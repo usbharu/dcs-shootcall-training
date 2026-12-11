@@ -87,12 +87,12 @@
         </figure>
       </section>
 
-      <section class="console" aria-label="TAC C2 and shot call">
+      <section class="console" aria-label="TAC C2, flight, and shot call">
         <div class="c2-column">
           <header class="section-head">
             <div>
               <h2 id="radio-title">Gambler</h2>
-              <p class="section-note"><abbr title="Tactical Command and Control">TAC C2</abbr>, <abbr title="Ultra High Frequency">UHF</abbr></p>
+              <p class="section-note"><abbr title="Tactical Command and Control">TAC C2</abbr> / Flight, <abbr title="Ultra High Frequency">UHF</abbr></p>
             </div>
             <span class="link-state" id="c2-state">
               <span id="c2-state-text">Standby</span>
@@ -111,7 +111,7 @@
             class="radio-log"
             id="radio-log"
             aria-live="polite"
-            aria-label="TAC C2 radio log"
+            aria-label="TAC C2 and flight radio log"
           >
             <p class="radio-empty" id="radio-empty">C2の<abbr title="Picture">PICTURE</abbr>を待機中</p>
           </div>
@@ -172,6 +172,7 @@
             TARGET指示への応答は <strong><code>TARGETED &lt;GROUP&gt;</code></strong>。FOX 3は投射時のショットコールで、
             TARGETへの返答ではありません。AFTTP Ch.V §5dにより
             <strong><code>TARGETED, FOX 3 …</code></strong> の<span class="nowrap">結合も可能です。</span>
+            僚機 HORNET 1-2 の <code>TARGETED</code> は別グループです。
           </p>
         </div>
       </section>
@@ -323,6 +324,7 @@
         <div class="sheet-body">
           <ul>
             <li>HAFUをクリックまたはタップ、または矢印キーで目標を選択。</li>
+            <li>僚機 HORNET 1-2 の PICTURE 要求と TARGETED も交信されます。TARGETED は別グループです。</li>
             <li>解答ボタンで模範解答を表示／非表示。Spaceキーでも切り替え可。</li>
             <li><kbd>N</kbd>で次のシナリオ。C2の再送も可能。</li>
             <li>設定で難易度、SAページの向き、TTSの声を変更できます。</li>

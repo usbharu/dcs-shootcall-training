@@ -99,6 +99,16 @@ try {
         picture.kind === 'picture' && directive.kind === 'target',
       );
       check(
+        `scenario ${seed} ${difficulty} picture is a controller broadcast`,
+        picture.text.startsWith(`${scenario.controller}, `),
+        picture.text,
+      );
+      check(
+        `scenario ${seed} ${difficulty} picture is not addressed to the player`,
+        !picture.text.startsWith(`${scenario.callsign}, `),
+        picture.text,
+      );
+      check(
         `scenario ${seed} ${difficulty} target directive`,
         directive.text === `${scenario.callsign}, TARGET ${scenario.c2TargetName}.`,
         directive.text,
@@ -107,6 +117,32 @@ try {
         `scenario ${seed} ${difficulty} target ack`,
         scenario.targetingAck.text === `${scenario.callsign}, TARGETED ${scenario.c2TargetName}.`,
         scenario.targetingAck.text,
+      );
+      check(
+        `scenario ${seed} ${difficulty} wingman callsign`,
+        Boolean(scenario.wingman) && scenario.wingman !== scenario.callsign,
+        scenario.wingman,
+      );
+      check(
+        `scenario ${seed} ${difficulty} flight message count`,
+        scenario.flightMessages.length === 2,
+      );
+      const [pictureRequest, wingmanTargeted] = scenario.flightMessages;
+      check(
+        `scenario ${seed} ${difficulty} wingman picture request`,
+        pictureRequest.text === `${scenario.controller}, ${scenario.wingman}, PICTURE.`,
+        pictureRequest.text,
+      );
+      check(
+        `scenario ${seed} ${difficulty} wingman targets a different group`,
+        wingmanTargeted.targetGroupId !== scenario.c2TargetGroupId,
+        wingmanTargeted.targetName,
+      );
+      check(
+        `scenario ${seed} ${difficulty} radio sequence`,
+        scenario.radioSequence.map((message) => message.kind).join(',') ===
+          'picture-request,picture,target,targeted',
+        scenario.radioSequence.map((message) => message.kind).join(','),
       );
 
       const { trackMode, commonTrack } = resolveTrackMode(scenario.groups);
@@ -262,6 +298,8 @@ try {
       `  target    : ${sample.c2TargetName}`,
       `  picture   : ${sample.c2Messages[0].text}`,
       `  target msg: ${sample.c2Messages[1].text}`,
+      `  flight    : ${sample.flightMessages[0].text}`,
+      `  wingman   : ${sample.flightMessages[1].text}`,
       `  answer    : ${sample.targetAnswer.text}`,
       `  speak     : ${sample.c2Messages[0].speak}`,
     ].join('\n');
