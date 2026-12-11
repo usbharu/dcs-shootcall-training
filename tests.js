@@ -1,6 +1,7 @@
 import { createScenario } from './js/scenario.js';
 import { validateC2Communications, validateShotCall } from './js/validate.js';
 import { buildShotCall, resolveTrackMode } from './js/calls.js';
+import { netPan } from './js/net-cue.js';
 import {
   formatAltitudeWords,
   formatBullseyeDigits,
@@ -43,6 +44,8 @@ try {
     formatBullseyeForSpeech(270, 15) === 'two seven zero, fifteen',
     formatBullseyeForSpeech(270, 15),
   );
+  check('net cue C2 pans left', netPan('c2') < 0, String(netPan('c2')));
+  check('net cue flight pans right', netPan('flight') > 0, String(netPan('flight')));
 
   // Track mode logic ------------------------------------------------------
   const hotGroups = [

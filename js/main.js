@@ -3,6 +3,7 @@ import { validateC2Communications, validateShotCall } from './validate.js';
 import { SaPage } from './sa-page.js';
 import { RadarPage } from './radar-page.js';
 import { SpeechEngine } from './speech.js';
+import { NetCue } from './net-cue.js';
 import {
   formatAltitudeFull,
   formatBearing3,
@@ -19,6 +20,7 @@ const defaultSettings = {
   flightVoiceURI: '',
   rate: 0.9,
   otherFlight: true,
+  netCue: true,
 };
 
 const ttsSupported =
@@ -44,6 +46,7 @@ function loadSettings() {
   if (typeof loaded.voiceURI !== 'string') loaded.voiceURI = '';
   if (typeof loaded.flightVoiceURI !== 'string') loaded.flightVoiceURI = '';
   if (typeof loaded.otherFlight !== 'boolean') loaded.otherFlight = true;
+  if (typeof loaded.netCue !== 'boolean') loaded.netCue = true;
   const rate = Number(loaded.rate);
   loaded.rate = Number.isFinite(rate) ? Math.min(2, Math.max(0.7, rate)) : 0.9;
   return loaded;
@@ -123,6 +126,7 @@ const dom = {
   orientationNorth: getElement('orientation-north'),
   otherFlightEnabled: getElement('other-flight-enabled'),
   ttsEnabled: getElement('tts-enabled'),
+  netCueEnabled: getElement('net-cue-enabled'),
   voiceSelect: getElement('voice-select'),
   flightVoiceSelect: getElement('flight-voice-select'),
   speechRate: getElement('speech-rate'),
@@ -154,6 +158,7 @@ const state = {
 
 let speech = null;
 let toastTimer = null;
+const netCue = new NetCue();
 
 const saPage = new SaPage(dom.saCanvas, {
   onSelectGroup: (groupId) => selectGroup(groupId),
@@ -208,6 +213,7 @@ function syncTtsUi() {
   dom.ttsToggle.disabled = !available;
   dom.ttsToggle.textContent = !available ? '音声利用不可' : settings.tts ? '音声オン' : '音声オフ';
   dom.ttsToggle.setAttribute('aria-pressed', String(settings.tts && available));
+  dom.netCueEnabled.checked = settings.netCue;
   dom.voiceSelect.disabled = !available;
   dom.flightVoiceSelect.disabled = !available;
   dom.speechRate.disabled = !available;
@@ -216,7 +222,7 @@ function syncTtsUi() {
   dom.voiceHint.textContent = !available
     ? 'このブラウザはTTS非対応です。C2コールは文字のみで表示します。'
     : speech.englishVoices().length
-      ? 'C2/別フライトとイントラ（HORNET）で声を分けられます。'
+      ? 'C2/別フライトとイントラ（HORNET）で声を分けられます。左右はクリック音で示します。'
       : '英語音声が見つかりません。ブラウザ既定の音声で読み上げます。';
 }
 
@@ -274,6 +280,7 @@ function setTtsEnabled(enabled) {
   settings.tts = enabled;
   saveSettings();
   syncTtsUi();
+  if (enabled) netCue.unlock();
   if (!enabled) {
     speech.cancel();
     state.speaking = false;
@@ -384,6 +391,7 @@ async function playC2Sequence({ replay = false } = {}) {
         message.kind === 'flight-update'
           ? 'c2'
           : 'flight';
+      if (settings.netCue) await netCue.play(net);
       await Promise.all([
         speech.speak(message.speak, {}, net),
         delay(minimumDelay),
@@ -887,6 +895,7 @@ function startTrainer() {
   state.started = true;
   if (dom.startDialog.open) dom.startDialog.close();
   speech.refreshVoices();
+  netCue.unlock();
   startNewScenario({ first: true });
 }
 
@@ -978,6 +987,12 @@ dom.ttsEnabled.addEventListener('change', () => {
   setTtsEnabled(dom.ttsEnabled.checked);
 });
 
+dom.netCueEnabled.addEventListener('change', () => {
+  settings.netCue = dom.netCueEnabled.checked;
+  saveSettings();
+  if (settings.netCue) netCue.unlock();
+});
+
 dom.voiceSelect.addEventListener('change', () => {
   settings.voiceURI = dom.voiceSelect.value;
   saveSettings();
@@ -994,7 +1009,7 @@ dom.speechRate.addEventListener('input', () => {
   saveSettings();
 });
 
-dom.voiceTest.addEventListener('click', () => {
+dom.voiceTest.addEventListener('click', async () => {
   if (!speech.supported) {
     showToast('このブラウザはTTSに対応していません', true);
     return;
@@ -1004,7 +1019,11 @@ dom.voiceTest.addEventListener('click', () => {
   dom.radioLog
     .querySelectorAll('.radio-msg.is-tx')
     .forEach((node) => node.classList.remove('is-tx'));
-  speech.test();
+  netCue.unlock();
+  if (settings.netCue) await netCue.play('c2');
+  await speech.speak('GAMBLER, radio check.', {}, 'c2');
+  if (settings.netCue) await netCue.play('flight');
+  await speech.speak('HORNET one one, radio check.', {}, 'flight');
   renderChrome();
 });
 
@@ -1106,4 +1125,5 @@ window.__shootcall = {
     freeTdc: { ...saPage.freeTdc },
     selected: saPage.state.selectedGroupId,
   }),
+  netCue: () => netCue.log.slice(-10),
 };
