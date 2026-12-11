@@ -43,21 +43,33 @@ export class SaPage {
     };
     this.hoverGroupId = null;
     this.freeTdc = { x: 0, y: 0 };
+    this.lastSelectedGroupId = null;
     this.layout = null;
     this.renderPending = false;
     this.bindEvents();
   }
 
   setState(partial) {
-    if (partial.scenario && partial.scenario !== this.state.scenario) {
+    const newScenario = Boolean(partial.scenario && partial.scenario !== this.state.scenario);
+    if (newScenario) {
       const ahead = polarToCartesian(partial.scenario.ownship.heading, 10);
       this.freeTdc = {
         x: partial.scenario.ownship.x + ahead.x,
         y: partial.scenario.ownship.y + ahead.y,
       };
       this.hoverGroupId = null;
+      this.lastSelectedGroupId = null;
     }
     this.state = { ...this.state, ...partial };
+
+    const selectedId = this.state.selectedGroupId;
+    if (!newScenario && selectedId !== this.lastSelectedGroupId) {
+      if (selectedId) {
+        const group = this.scenario()?.groups.find((item) => item.id === selectedId);
+        if (group) this.freeTdc = { x: group.x, y: group.y };
+      }
+      this.lastSelectedGroupId = selectedId;
+    }
     this.requestRender();
   }
 
@@ -165,22 +177,21 @@ export class SaPage {
     this.canvas.addEventListener('pointermove', (event) => {
       if (event.pointerType === 'touch') return;
       const scenario = this.scenario();
-      if (!scenario) return;
+      if (!scenario || !this.layout) return;
       const hit = this.hitTest(event);
       const nextHover = hit?.id ?? null;
       const point = this.eventPoint(event);
-      let changed = false;
       if (nextHover !== this.hoverGroupId) {
         this.hoverGroupId = nextHover;
         this.onHoverGroup(nextHover);
-        changed = true;
       }
-      if (!this.state.selectedGroupId && !hit) {
+      if (hit) {
+        this.freeTdc = { x: hit.x, y: hit.y };
+      } else {
         this.freeTdc = this.toWorld(point.x, point.y);
-        changed = true;
       }
       this.canvas.style.cursor = hit ? 'pointer' : 'crosshair';
-      if (changed) this.requestRender();
+      this.requestRender();
     });
 
     this.canvas.addEventListener('pointerleave', () => {
@@ -225,8 +236,6 @@ export class SaPage {
   tdcBullseye() {
     const scenario = this.scenario();
     if (!scenario) return null;
-    const selected = this.selectedGroup();
-    if (selected) return selected.be;
     const polar = cartesianToPolar(this.freeTdc.x, this.freeTdc.y);
     return {
       bearing: Math.round(polar.bearing) % 360,
@@ -330,18 +339,18 @@ export class SaPage {
         width: 1.2 * u,
         alpha: 0.95,
       });
-    } else {
-      const pos = this.toScreen(this.freeTdc);
-      crosshair(ctx, pos.x, pos.y, 8 * u, {
-        color: COLORS.greenDim,
-        width: 1,
-        gap: 3 * u,
-      });
-      circle(ctx, pos.x, pos.y, 2.2 * u, {
-        stroke: COLORS.greenDim,
-        width: 1,
-      });
     }
+
+    const tdcPos = this.toScreen(this.freeTdc);
+    crosshair(ctx, tdcPos.x, tdcPos.y, 8 * u, {
+      color: COLORS.greenDim,
+      width: 1,
+      gap: 3 * u,
+    });
+    circle(ctx, tdcPos.x, tdcPos.y, 2.2 * u, {
+      stroke: COLORS.greenDim,
+      width: 1,
+    });
 
     this.renderTopAndBottom(ctx, layout, scenario, selected, compact);
   }

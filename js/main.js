@@ -1036,4 +1036,9 @@ window.__shootcall = {
     tdc: radarPage.getTdcBullseye(),
     ls: radarPage.getLsBullseye(),
   }),
+  sa: () => ({
+    tdc: saPage.tdcBullseye(),
+    freeTdc: { ...saPage.freeTdc },
+    selected: saPage.state.selectedGroupId,
+  }),
 };
