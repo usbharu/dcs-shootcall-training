@@ -302,6 +302,40 @@ try {
     'validator accepted changed TARGET group id',
   );
 
+  const brokenLeadTarget = structuredClone(base);
+  brokenLeadTarget.flightMessages[1].targetGroupId = brokenLeadTarget.c2TargetGroupId;
+  check(
+    'validator rejects lead targeting the player GROUP',
+    !validateC2Communications(brokenLeadTarget).ok,
+    'validator accepted lead targeting the player GROUP',
+  );
+
+  const noTraffic = createScenario({ seed: 1234, difficulty: 'EASY', otherFlightEnabled: false });
+  const noTrafficReport = validateC2Communications(noTraffic);
+  check(
+    'other flight can be disabled',
+    noTraffic.otherFlight === null && noTraffic.otherFlightMessage === null,
+    noTraffic.otherFlightMessage?.text,
+  );
+  check(
+    'disabled other flight keeps four transmissions',
+    noTraffic.radioSequence.map((message) => message.kind).join(',') ===
+      'picture-request,picture,targeted,target',
+    noTraffic.radioSequence.map((message) => message.kind).join(','),
+  );
+  check(
+    'disabled other flight validates',
+    noTrafficReport.ok,
+    noTrafficReport.errors.join(' / '),
+  );
+  const withTraffic = createScenario({ seed: 1234, difficulty: 'EASY' });
+  check(
+    'other flight setting preserves the scenario',
+    noTraffic.c2TargetGroupId === withTraffic.c2TargetGroupId &&
+      JSON.stringify(noTraffic.groups) === JSON.stringify(withTraffic.groups),
+    'scenario changed when the other flight was disabled',
+  );
+
   // Summary ---------------------------------------------------------------
   const elapsed = Math.round(performance.now() - started);
   const ok = failures.length === 0;

@@ -177,7 +177,11 @@ function targetHeading(rng, ownship, position, aspect) {
   }
 }
 
-export function generateScenario({ seed = randomSeed(), difficulty = 'EASY' } = {}) {
+export function generateScenario({
+  seed = randomSeed(),
+  difficulty = 'EASY',
+  otherFlightEnabled = true,
+} = {}) {
   const rng = mulberry32(seed >>> 0);
   const element = pick(rng, PLAYER_ELEMENTS);
   const otherFlight = { callsign: `${pick(rng, OTHER_FLIGHT_NAMES)} 2-1` };
@@ -288,7 +292,7 @@ export function generateScenario({ seed = randomSeed(), difficulty = 'EASY' } = 
     callsign: element.player,
     flightLead: element.lead,
     controller: CONTROLLER,
-    otherFlight,
+    otherFlight: otherFlightEnabled ? otherFlight : null,
     difficulty,
     ownship,
     bullseye: { name: 'BULLSEYE', waypoint: 59, x: 0, y: 0 },
@@ -313,12 +317,14 @@ export function generateScenario({ seed = randomSeed(), difficulty = 'EASY' } = 
 
   scenario.c2Messages = buildC2Messages(scenario, difficulty);
   scenario.flightMessages = buildFlightMessages(scenario);
-  scenario.otherFlightMessage = buildOtherFlightMessage(scenario);
+  scenario.otherFlightMessage = scenario.otherFlight
+    ? buildOtherFlightMessage(scenario)
+    : null;
   scenario.radioSequence = [
     scenario.flightMessages[0],
     scenario.c2Messages[0],
     scenario.flightMessages[1],
-    scenario.otherFlightMessage,
+    ...(scenario.otherFlightMessage ? [scenario.otherFlightMessage] : []),
     scenario.c2Messages[1],
   ];
   scenario.answers = Object.fromEntries(
@@ -330,13 +336,18 @@ export function generateScenario({ seed = randomSeed(), difficulty = 'EASY' } = 
   return scenario;
 }
 
-export function createScenario({ seed, difficulty = 'EASY', maxAttempts = 40 } = {}) {
+export function createScenario({
+  seed,
+  difficulty = 'EASY',
+  maxAttempts = 40,
+  otherFlightEnabled = true,
+} = {}) {
   const baseSeed = (seed ?? randomSeed()) >>> 0;
   const attempts = [];
 
   for (let index = 0; index < maxAttempts; index += 1) {
     const attemptSeed = (baseSeed + index) >>> 0;
-    const scenario = generateScenario({ seed: attemptSeed, difficulty });
+    const scenario = generateScenario({ seed: attemptSeed, difficulty, otherFlightEnabled });
     const report = validateC2Communications(scenario);
     attempts.push({ seed: attemptSeed, ok: report.ok, errors: report.errors });
     if (report.ok) {

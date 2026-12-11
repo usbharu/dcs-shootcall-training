@@ -550,49 +550,50 @@ function validateFlightMessages(scenario, addError) {
     }
   }
 
-  if (!otherFlight?.callsign) {
-    addError('Other flight callsign is missing');
-    return;
-  }
-  if (
-    otherFlight.callsign === callsign ||
-    otherFlight.callsign === flightLead ||
-    otherFlight.callsign === controller
-  ) {
-    addError('Other flight callsign conflicts with the player, flight lead, or controller');
-  }
-  if (!otherFlightMessage || otherFlightMessage.kind !== 'flight-update') {
-    addError('Other flight update is missing');
+  if (otherFlight) {
+    if (!otherFlight.callsign) {
+      addError('Other flight callsign is missing');
+      return;
+    }
+    if (
+      otherFlight.callsign === callsign ||
+      otherFlight.callsign === flightLead ||
+      otherFlight.callsign === controller
+    ) {
+      addError('Other flight callsign conflicts with the player, flight lead, or controller');
+    }
+    if (!otherFlightMessage || otherFlightMessage.kind !== 'flight-update') {
+      addError('Other flight update is missing');
+    } else {
+      const expectedOther = buildOtherFlightMessage(scenario);
+      if (JSON.stringify(expectedOther) !== JSON.stringify(otherFlightMessage)) {
+        addError('Stored other flight update is stale or inconsistent with scenario data');
+      }
+      if (otherFlightMessage.speaker !== otherFlight.callsign) {
+        addError('Other flight update speaker mismatch');
+      }
+      if (groups.some((group) => otherFlightMessage.text.includes(group.name))) {
+        addError('Other flight update must not reference a PICTURE GROUP');
+      }
+      for (const field of ['text', 'speak']) {
+        const token = forbiddenToken(otherFlightMessage[field]);
+        if (token) addError(`Other flight ${field} contains forbidden token ${token}`);
+      }
+    }
   } else {
-    const expectedOther = buildOtherFlightMessage(scenario);
-    if (JSON.stringify(expectedOther) !== JSON.stringify(otherFlightMessage)) {
-      addError('Stored other flight update is stale or inconsistent with scenario data');
-    }
-    if (otherFlightMessage.speaker !== otherFlight.callsign) {
-      addError('Other flight update speaker mismatch');
-    }
-    if (groups.some((group) => otherFlightMessage.text.includes(group.name))) {
-      addError('Other flight update must not reference a PICTURE GROUP');
-    }
-    for (const field of ['text', 'speak']) {
-      const token = forbiddenToken(otherFlightMessage[field]);
-      if (token) addError(`Other flight ${field} contains forbidden token ${token}`);
+    if (otherFlightMessage) {
+      addError('Other flight update must be absent when the other flight is disabled');
     }
   }
 
-  if (!Array.isArray(radioSequence) || radioSequence.length !== 5) {
-    addError('Radio sequence must contain five transmissions');
-  } else {
-    const expectedSequence = [
-      pictureRequest,
-      c2Messages[0],
-      targeting,
-      otherFlightMessage,
-      c2Messages[1],
-    ];
-    if (JSON.stringify(radioSequence) !== JSON.stringify(expectedSequence)) {
-      addError('Radio sequence is stale or out of order');
-    }
+  const expectedSequence = otherFlight
+    ? [pictureRequest, c2Messages[0], targeting, otherFlightMessage, c2Messages[1]]
+    : [pictureRequest, c2Messages[0], targeting, c2Messages[1]];
+  const expectedLength = otherFlight ? 5 : 4;
+  if (!Array.isArray(radioSequence) || radioSequence.length !== expectedLength) {
+    addError(`Radio sequence must contain ${expectedLength} transmissions`);
+  } else if (JSON.stringify(radioSequence) !== JSON.stringify(expectedSequence)) {
+    addError('Radio sequence is stale or out of order');
   }
 
   for (const message of flightMessages) {

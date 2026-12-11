@@ -17,6 +17,7 @@ const defaultSettings = {
   tts: true,
   voiceURI: '',
   rate: 0.9,
+  otherFlight: true,
 };
 
 const ttsSupported =
@@ -40,6 +41,7 @@ function loadSettings() {
   if (!['HDG_UP', 'NORTH_UP'].includes(loaded.orientation)) loaded.orientation = 'HDG_UP';
   if (typeof loaded.tts !== 'boolean') loaded.tts = true;
   if (typeof loaded.voiceURI !== 'string') loaded.voiceURI = '';
+  if (typeof loaded.otherFlight !== 'boolean') loaded.otherFlight = true;
   const rate = Number(loaded.rate);
   loaded.rate = Number.isFinite(rate) ? Math.min(2, Math.max(0.7, rate)) : 0.9;
   return loaded;
@@ -116,6 +118,7 @@ const dom = {
   difficultyHard: getElement('difficulty-hard'),
   orientationHdg: getElement('orientation-hdg'),
   orientationNorth: getElement('orientation-north'),
+  otherFlightEnabled: getElement('other-flight-enabled'),
   ttsEnabled: getElement('tts-enabled'),
   voiceSelect: getElement('voice-select'),
   speechRate: getElement('speech-rate'),
@@ -240,6 +243,7 @@ function syncSettingsUi() {
   dom.difficultyHard.checked = settings.difficulty === 'HARD';
   dom.orientationHdg.checked = settings.orientation === 'HDG_UP';
   dom.orientationNorth.checked = settings.orientation === 'NORTH_UP';
+  dom.otherFlightEnabled.checked = settings.otherFlight;
   dom.saModeLabel.textContent = settings.orientation === 'HDG_UP' ? 'Heading up' : 'North up';
   syncTtsUi();
 }
@@ -395,7 +399,11 @@ function startNewScenario({ first = false } = {}) {
   try {
     const seed = first ? state.firstSeed ?? undefined : undefined;
     if (first) state.firstSeed = null;
-    scenario = createScenario({ seed, difficulty: settings.difficulty });
+    scenario = createScenario({
+      seed,
+      difficulty: settings.difficulty,
+      otherFlightEnabled: settings.otherFlight,
+    });
     const postCheck = validateC2Communications(scenario);
     if (!postCheck.ok) {
       throw new Error(
@@ -878,6 +886,11 @@ dom.orientationNorth.addEventListener('change', () => {
   settings.orientation = 'NORTH_UP';
   saveSettings();
   renderChrome();
+});
+
+dom.otherFlightEnabled.addEventListener('change', () => {
+  settings.otherFlight = dom.otherFlightEnabled.checked;
+  saveSettings();
 });
 
 dom.ttsEnabled.addEventListener('change', () => {
