@@ -1,0 +1,168 @@
+# Shoot Call Trainer
+
+DCS F/A-18C の **SAページ** と **RDR ATTKページ** を模した画面で、TAC C2 の PICTURE / TARGET 指示を聞き、目標を特定して **AFTTP 3-2.8 準拠の FOX 3 ショットコール**を組み立てる練習用 Web アプリです。
+
+ビルド不要の静的ページです。ミサイルの射程・飛翔・被弾判定はシミュレートしません。通信と画面の読み方に集中するトレーナーです。
+
+画面は Hallmark の Darkroom をベースにしたアプリ画面です。暖かいプリントブラック、ヘアライン、Sofia Sans Extra Condensed と Barlow、製品そのものである緑の計器表示を主役にしています。ユーザーの指示により、グロー、スキャンライン、グラデーション、影、ブラー、アニメーションは使用していません。
+
+## 特徴
+
+- SAページ / RDR ATTKページを Canvas で再現
+- RDR ATTK左上に **L&S目標のB/E** と **TDCカーソルのB/E** を表示
+- 自機の位置・機首方位・ブルズアイ・2〜4個の HOSTILE グループをランダム生成
+- TAC C2「GAMBLER」の PICTURE と TARGET 指示を **TTS + 文字**で送信
+- SAページで TDC を合わせ、右下 TUC の **BE（ブルズアイ基準）**と高度を読む
+- **答えボタンを押している間だけ**投射時の模範解答を表示
+- ボタン下の「読み方と結合形（答えを含む）」は長押しをやめた後も開ける
+- TDC を合わせたグループと C2 の TARGET グループの一致判定
+- EASY / HARD の C2 PICTURE 情報量切替（画面表記は Easy / Hard）
+- **シナリオ生成後に TAC C2 コールを自動検証**し、不整合があれば再生成
+- 模範解答の表示時にも、選択グループのコールを再検証
+
+## 起動
+
+ローカルで確認する場合（Node.js 18+、追加依存なし）：
+
+```sh
+node scripts/serve.mjs
+```
+
+`http://127.0.0.1:8765/` を開きます。ポートを変える場合：
+
+```sh
+node scripts/serve.mjs 9000
+# または
+PORT=9000 node scripts/serve.mjs
+```
+
+アプリ本体は HTML / CSS / JavaScript のみで、Python やサーバーサイド処理は不要です。ビルド工程もありません。
+
+Cloudflare Workers の静的配信では、リポジトリ直下の `index.html` / `styles.css` / `js/` をそのまま配信対象にしてください。Worker Build の設定が特定の assets ディレクトリを要求する場合は、そのディレクトリに合わせて配置します。
+
+## 使い方
+
+1. **Start** を押す（TTS のユーザー操作解錠を兼ねます）
+2. C2 の PICTURE と TARGET 指示を確認する
+3. SAページで HAFU をクリック／タップ、または矢印キーで選択する
+4. 右下 TUC の **BE** と高度、または RDR ATTK 左上の **L&S BE** を読む（**BRA は自機基準なので混同しない**）
+5. 「押している間、答えを表示」ボタンを長押しする（Space 長押しでも可）
+6. C2 TARGET と一致しているかを確認し、発音する
+7. **次のシナリオ**（`N`）で新しいグループ群を生成する
+
+C2 コールは「C2 再送」でいつでも聞き直せます。
+
+## TARGET と FOX 3 の関係
+
+AFTTP 3-2.8 では、C2 の TARGET 指示への応答と、兵器投射時の FOX 3 コールは別です。
+
+```text
+C2:          HORNET 1-1, TARGET NORTH GROUP.                 （Ch.II §3a）
+HORNET 1-1:  HORNET 1-1, TARGETED NORTH GROUP.               （Ch.V §5a-b）
+HORNET 1-1:  HORNET 1-1, FOX 3 NORTH GROUP BULLSEYE 2-7-0/15,
+             TWENTY-FIVE THOUSAND, HOSTILE.                    （Ch.V §8b）
+```
+
+AFTTP Ch.V §5d により、ターゲティングと投射コールは結合できます。
+
+```text
+HORNET 1-1, TARGETED, FOX 3 NORTH GROUP BULLSEYE 2-7-0/15,
+TWENTY-FIVE THOUSAND, HOSTILE.
+```
+
+本トレーナーの模範解答は **投射時の単独 FOX 3 ショットコール**です。`TARGETED` を付ける場合は、ボタン下の「読み方と結合形（答えを含む）」を参照してください。
+
+`SHOOT` は、別のグループを目標にしているときにミサイル投射対象を指示する fighter のコール（Ch.V §6）であり、C2 の TARGET 指示への返答ではありません。本トレーナーでは使用しません。
+
+## TAC C2 コールの検証
+
+ユーザーの指示に基づき、**シナリオ作成後にも** C2 通信を検証します。
+
+- `createScenario()` がシナリオ生成後に `validateC2Communications()` を実行
+- `startNewScenario()` が生成直後に **もう一度**検証し、失敗したシナリオは表示しない
+- 検証対象：
+  - 編隊ラベルと寸法（AZIMUTH / RANGE / WALL / VIC / CHAMPAGNE / BOX）
+  - グループ名、グループ数、TARGET グループの存在
+  - B/E、高度、トラック、宣言、コンタクト数
+  - C2 PICTURE の全文と TTS 読み上げ文字列
+  - TARGET 指示と `TARGETED` ACK
+  - 全グループ分の模範 FOX 3 コール
+  - 古い／不整合な C2 メッセージの検出
+- 検証に失敗したシナリオは破棄し、seed を進めて再生成
+- 無線パネル下部に **Comms checked / Comms check failed** を常時表示
+- 答え表示時にも `validateShotCall()` で再検証
+
+### デバッグ
+
+`?debug=1` を付けると、右下に検証レポート、グループ表、C2 メッセージ、選択中の解答が表示されます。
+
+### セルフテスト
+
+`tests.html` を開くと、以下をまとめて検証します。
+
+- 500 シナリオ（EASY / HARD）の生成と C2 検証
+- 1,376 件のショットコール検証
+- B/E・高度・読み上げフォーマット
+- トラックモード（省略 / 共通トラック / グループ別）
+- 再現性（同じ seed で同じシナリオ）
+- バリデータのネガティブテスト（B/E・高度・TARGET・グループ名を壊すと検出すること）
+
+結果はページ内とページタイトルに `PASS` / `FAIL` で表示されます。
+
+## 設定
+
+設定は `localStorage` に保存されます。
+
+- **C2 PICTURE の情報量**：Easy（全グループに B/E） / Hard（アンカー以外は B/E 省略）
+- **SAページの向き**：Heading up（初期値） / North up
+- **TTS**：ON/OFF、声、速度
+- 難易度は次のシナリオから反映されます。その他の設定は即時反映です。
+
+## URL パラメータ
+
+| パラメータ | 意味 |
+| --- | --- |
+| `?seed=1234` | 最初のシナリオの seed を固定 |
+| `?difficulty=HARD` | 難易度を上書き |
+| `?debug=1` | デバッグパネルを表示 |
+| `?autostart=1` | Start ダイアログをスキップ |
+| `?demo=1` | 自動開始し、TARGET 受信後に C2 TARGET を選択して解答を表示（スクリーンショット用） |
+
+## ファイル構成
+
+```text
+index.html
+styles.css
+favicon.svg
+js/
+  main.js         画面状態・UI・C2送信・答え表示
+  geometry.js     方位・距離・座標変換
+  format.js       B/E・高度・読み上げ表記
+  calls.js        PICTURE / TARGET / ショットコール生成
+  scenario.js     編隊・グループ・ランダムシナリオ生成
+  validate.js     TAC C2 通信・ショットコール検証
+  sa-page.js      SAページ描画・TDC操作
+  radar-page.js   RDR ATTKページ描画
+  speech.js       Web Speech API
+  render-utils.js Canvas描画ヘルパー
+tests.html
+tests.js
+scripts/serve.mjs
+```
+
+## 準拠・参考
+
+- ATP 3-52.4/MCRP 3-20F.10/NTTP 6-02.9/AFTTP 3-2.8, 09 OCT 2024
+  - Ch.II §3a Directive Transmissions
+  - Ch.IV §3 Core Information Format
+  - Ch.IV §4 GROUP Location（BULLSEYE）
+  - Ch.IV §5 GROUP Altitude
+  - Ch.IV §6 Track Direction
+  - Ch.IV §7 Declaration
+  - Ch.IV §13–16 Traditional Labels / GROUP names
+  - Ch.V §5 TARGETED
+  - Ch.V §5d TARGETED + FOX
+  - Ch.V §6 SHOOT
+  - Ch.V §8 HOSTILE Declaration During Shot Communication
+
+本アプリは非公式の練習用ツールです。DCS: F/A-18C の画面を参考にした再現であり、Eagle Dynamics とは関係ありません。

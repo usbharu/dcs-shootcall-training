@@ -1,0 +1,290 @@
+import { createScenario } from './js/scenario.js';
+import { validateC2Communications, validateShotCall } from './js/validate.js';
+import { buildShotCall, resolveTrackMode } from './js/calls.js';
+import {
+  formatAltitudeWords,
+  formatBullseyeDigits,
+  formatBullseyeForSpeech,
+  formatCallsignForSpeech,
+} from './js/format.js';
+
+const failures = [];
+let checks = 0;
+
+function check(name, condition, detail = '') {
+  checks += 1;
+  if (!condition) {
+    failures.push({ name, detail });
+  }
+}
+
+function checkEqual(name, actual, expected) {
+  check(name, Object.is(actual, expected), `expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+}
+
+function recordFailure(name, detail) {
+  checks += 1;
+  failures.push({ name, detail });
+}
+
+const SEED_COUNT = 250;
+const started = performance.now();
+
+try {
+  // Pure formatting checks ------------------------------------------------
+  checkEqual('formatBullseyeDigits(270,15)', formatBullseyeDigits(270, 15), '2-7-0/15');
+  checkEqual('formatBullseyeDigits(25,35)', formatBullseyeDigits(25, 35), '0-2-5/35');
+  checkEqual('formatBullseyeDigits(5,5)', formatBullseyeDigits(5, 5), '0-0-5/5');
+  checkEqual('formatAltitudeWords(25000)', formatAltitudeWords(25000), 'TWENTY-FIVE THOUSAND');
+  checkEqual('formatAltitudeWords(10000)', formatAltitudeWords(10000), 'TEN THOUSAND');
+  checkEqual('formatCallsignForSpeech', formatCallsignForSpeech('HORNET 1-1'), 'HORNET one one');
+  check(
+    'formatBullseyeForSpeech',
+    formatBullseyeForSpeech(270, 15) === 'two seven zero, fifteen',
+    formatBullseyeForSpeech(270, 15),
+  );
+
+  // Track mode logic ------------------------------------------------------
+  const hotGroups = [
+    { aspect: 'HOT', trackName: 'NORTH' },
+    { aspect: 'HOT', trackName: 'SOUTH' },
+  ];
+  checkEqual('track mode all HOT', resolveTrackMode(hotGroups).trackMode, 'OMIT');
+  const commonGroups = [
+    { aspect: 'FLANK', trackName: 'EAST' },
+    { aspect: 'FLANK', trackName: 'EAST' },
+  ];
+  const common = resolveTrackMode(commonGroups);
+  checkEqual('track mode common', common.trackMode, 'COMMON');
+  checkEqual('track mode common direction', common.commonTrack, 'EAST');
+  const perGroup = resolveTrackMode([
+    { aspect: 'FLANK', trackName: 'EAST' },
+    { aspect: 'DRAG', trackName: 'WEST' },
+  ]);
+  checkEqual('track mode per group', perGroup.trackMode, 'PER_GROUP');
+
+  // Scenario and C2 checks ------------------------------------------------
+  let scenarioCount = 0;
+  let shotCallCount = 0;
+
+  for (const difficulty of ['EASY', 'HARD']) {
+    for (let seed = 1; seed <= SEED_COUNT; seed += 1) {
+      let scenario;
+      try {
+        scenario = createScenario({ seed, difficulty });
+      } catch (error) {
+        recordFailure(`scenario ${seed} ${difficulty}`, error?.message ?? String(error));
+        continue;
+      }
+      scenarioCount += 1;
+
+      const report = validateC2Communications(scenario);
+      check(
+        `scenario ${seed} ${difficulty} fresh validation`,
+        report.ok,
+        report.errors.join(' / '),
+      );
+      if (!report.ok) continue;
+
+      check(
+        `scenario ${seed} ${difficulty} stored validation`,
+        scenario.validation?.ok === true,
+        'stored validation is not OK',
+      );
+
+      const [picture, directive] = scenario.c2Messages;
+      check(`scenario ${seed} ${difficulty} message count`, scenario.c2Messages.length === 2);
+      check(
+        `scenario ${seed} ${difficulty} picture kind`,
+        picture.kind === 'picture' && directive.kind === 'target',
+      );
+      check(
+        `scenario ${seed} ${difficulty} target directive`,
+        directive.text === `${scenario.callsign}, TARGET ${scenario.c2TargetName}.`,
+        directive.text,
+      );
+      check(
+        `scenario ${seed} ${difficulty} target ack`,
+        scenario.targetingAck.text === `${scenario.callsign}, TARGETED ${scenario.c2TargetName}.`,
+        scenario.targetingAck.text,
+      );
+
+      const { trackMode, commonTrack } = resolveTrackMode(scenario.groups);
+      checkEqual(
+        `scenario ${seed} ${difficulty} track mode`,
+        picture.trackMode,
+        trackMode,
+      );
+      if (trackMode === 'OMIT') {
+        check(
+          `scenario ${seed} ${difficulty} HOT track omitted`,
+          !picture.text.includes('TRACK '),
+          picture.text,
+        );
+      } else if (trackMode === 'COMMON') {
+        const count = picture.text.split(`TRACK ${commonTrack}`).length - 1;
+        checkEqual(`scenario ${seed} ${difficulty} common track count`, count, 1);
+      } else {
+        for (const group of scenario.groups) {
+          check(
+            `scenario ${seed} ${difficulty} ${group.name} track present`,
+            picture.text.includes(`TRACK ${group.trackName}`),
+            picture.text,
+          );
+        }
+      }
+
+      for (const entry of picture.groups) {
+        check(
+          `scenario ${seed} ${difficulty} ${entry.name} line in picture`,
+          picture.text.includes(entry.textLine),
+          entry.textLine,
+        );
+        check(
+          `scenario ${seed} ${difficulty} ${entry.name} spoken line in picture`,
+          picture.speak.includes(entry.speakLine),
+          entry.speakLine,
+        );
+        if (entry.includeBe) {
+          check(
+            `scenario ${seed} ${difficulty} ${entry.name} spoken B/E`,
+            picture.speak.includes(`BULLSEYE ${entry.beVoice}`),
+            picture.speak,
+          );
+        }
+      }
+
+      for (const group of scenario.groups) {
+        const answerReport = validateShotCall(scenario, group.id);
+        check(
+          `scenario ${seed} ${difficulty} ${group.name} shot call`,
+          answerReport.ok,
+          answerReport.errors.join(' / '),
+        );
+        shotCallCount += 1;
+        const answer = buildShotCall(scenario, group);
+        check(
+          `scenario ${seed} ${difficulty} ${group.name} answer text`,
+          answer.text.includes(group.name) &&
+            answer.text.includes(formatBullseyeDigits(group.be.bearing, group.be.range)) &&
+            answer.text.includes(formatAltitudeWords(group.alt)) &&
+            answer.text.endsWith(', HOSTILE.'),
+          answer.text,
+        );
+      }
+
+      for (const token of ['undefined', 'NaN', '[object', 'null']) {
+        check(
+          `scenario ${seed} ${difficulty} no ${token}`,
+          !picture.text.includes(token) &&
+            !picture.speak.includes(token) &&
+            !directive.text.includes(token) &&
+            !directive.speak.includes(token),
+          'forbidden token found',
+        );
+      }
+    }
+  }
+
+  // Reproducibility -------------------------------------------------------
+  const a = createScenario({ seed: 1234, difficulty: 'EASY' });
+  const b = createScenario({ seed: 1234, difficulty: 'EASY' });
+  checkEqual(
+    'seeded scenario reproducibility',
+    JSON.stringify(a.groups.map((group) => [group.name, group.be, group.alt])),
+    JSON.stringify(b.groups.map((group) => [group.name, group.be, group.alt])),
+  );
+
+  // Negative tests: the validator must reject corrupted comms ------------
+  const base = createScenario({ seed: 99, difficulty: 'EASY' });
+
+  const brokenAltitude = structuredClone(base);
+  brokenAltitude.groups[0].alt += 1000;
+  check(
+    'validator rejects changed altitude',
+    !validateC2Communications(brokenAltitude).ok,
+    'validator accepted stale altitude',
+  );
+
+  const brokenTarget = structuredClone(base);
+  brokenTarget.c2Messages[1].targetName = 'WRONG GROUP';
+  check(
+    'validator rejects wrong TARGET name',
+    !validateC2Communications(brokenTarget).ok,
+    'validator accepted wrong TARGET name',
+  );
+
+  const brokenBullseye = structuredClone(base);
+  brokenBullseye.c2Messages[0].groups[0].beDigits = '9-9-9/99';
+  check(
+    'validator rejects wrong BULLSEYE',
+    !validateC2Communications(brokenBullseye).ok,
+    'validator accepted wrong BULLSEYE',
+  );
+
+  const brokenGroup = structuredClone(base);
+  brokenGroup.groups[0].name = 'BROKEN GROUP';
+  check(
+    'validator rejects changed GROUP name',
+    !validateC2Communications(brokenGroup).ok,
+    'validator accepted changed GROUP name',
+  );
+
+  const brokenTargetId = structuredClone(base);
+  const other = brokenTargetId.groups.find((group) => group.id !== brokenTargetId.c2TargetGroupId);
+  brokenTargetId.c2TargetGroupId = other.id;
+  check(
+    'validator rejects changed TARGET group id',
+    !validateC2Communications(brokenTargetId).ok,
+    'validator accepted changed TARGET group id',
+  );
+
+  // Summary ---------------------------------------------------------------
+  const elapsed = Math.round(performance.now() - started);
+  const ok = failures.length === 0;
+  const summaryTitle = document.getElementById('summary-title');
+  const summaryDetail = document.getElementById('summary-detail');
+  const output = document.getElementById('output');
+
+  summaryTitle.textContent = ok ? 'PASS' : `FAIL (${failures.length})`;
+  summaryTitle.className = ok ? 'pass' : 'fail';
+  summaryDetail.textContent = ok
+    ? `${checks} checks · ${scenarioCount} scenarios · ${shotCallCount} shot calls · ${elapsed} ms`
+    : `${failures.length} failures out of ${checks} checks · ${scenarioCount} scenarios · ${elapsed} ms`;
+
+  if (ok) {
+    const sample = createScenario({ seed: 1234, difficulty: 'EASY' });
+    output.textContent = [
+      'All checks passed.',
+      '',
+      'Sample scenario (seed 1234, EASY):',
+      `  formation : ${sample.formation.kind}`,
+      `  target    : ${sample.c2TargetName}`,
+      `  picture   : ${sample.c2Messages[0].text}`,
+      `  target msg: ${sample.c2Messages[1].text}`,
+      `  answer    : ${sample.targetAnswer.text}`,
+      `  speak     : ${sample.c2Messages[0].speak}`,
+    ].join('\n');
+    document.title = `PASS · ${checks} checks`;
+  } else {
+    output.textContent = failures
+      .slice(0, 100)
+      .map((failure, index) => `${index + 1}. ${failure.name}\n   ${failure.detail}`)
+      .join('\n\n');
+    if (failures.length > 100) {
+      output.textContent += `\n\n… ${failures.length - 100} more failures`;
+    }
+    document.title = `FAIL · ${failures.length} failures`;
+    console.error('[SELF TESTS] failures', failures);
+  }
+} catch (error) {
+  const summaryTitle = document.getElementById('summary-title');
+  const summaryDetail = document.getElementById('summary-detail');
+  const output = document.getElementById('output');
+  summaryTitle.textContent = 'ERROR';
+  summaryTitle.className = 'fail';
+  summaryDetail.textContent = error?.message ?? String(error);
+  output.textContent = `${error?.stack ?? error}`;
+  document.title = 'ERROR · self tests';
+  console.error('[SELF TESTS] crashed', error);
+}

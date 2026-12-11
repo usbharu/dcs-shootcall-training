@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Shoot Call Trainer | F/A-18C SA and RDR ATTK</title>
+    <meta
+      name="description"
+      content="DCS F/A-18CのSAページとRDR ATTKページを模した画面で、AFTTP 3-2.8準拠のFOX 3ショットコールを練習するブラウザトレーナー。"
+    />
+    <meta name="theme-color" content="#0e0b08" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Barlow:wght@400&family=Sofia+Sans+Extra+Condensed:wght@200;400&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <div class="wordmark">
+          <h1>Shoot Call Trainer</h1>
+          <p class="context">F/A-18C, <abbr title="Air Force Tactics, Techniques, and Procedures">AFTTP</abbr> 3-2.8</p>
+        </div>
+        <div class="topbar-side">
+          <dl class="ship-data" aria-label="自機の状態">
+            <div>
+              <dt>Callsign</dt>
+              <dd id="strip-callsign"><code>HORNET 1-1</code></dd>
+            </div>
+            <div>
+              <dt>Heading</dt>
+              <dd id="strip-hdg">---</dd>
+            </div>
+            <div>
+              <dt>Altitude</dt>
+              <dd id="strip-alt">25,000</dd>
+            </div>
+            <div>
+              <dt>Controller</dt>
+              <dd id="strip-c2"><code>GAMBLER</code></dd>
+            </div>
+          </dl>
+          <div class="topbar-tools">
+            <button id="help-btn" class="text-action" type="button" aria-label="ヘルプを開く">
+              Help
+            </button>
+            <button id="settings-btn" class="text-action" type="button" aria-label="設定を開く">
+              Setup
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="instrument-board" aria-label="F/A-18C instruments">
+        <figure class="instrument">
+          <div class="screen">
+            <canvas
+              id="sa-canvas"
+              tabindex="0"
+              aria-label="SA page。敵トラックをクリックまたはタップしてTDCを合わせます。矢印キーでも選択できます。"
+            ></canvas>
+          </div>
+          <figcaption>
+            <span>SA page</span>
+            <span id="sa-mode-label">Heading up</span>
+          </figcaption>
+        </figure>
+
+        <figure class="instrument">
+          <div class="screen">
+            <canvas
+              id="radar-canvas"
+              tabindex="0"
+              aria-label="RDR ATTK page。敵トラックをクリックまたはタップしてTDCを合わせます。矢印キーでも選択できます。"
+            ></canvas>
+          </div>
+          <figcaption>
+            <span>Radar attack</span>
+            <span>Nose up</span>
+          </figcaption>
+        </figure>
+      </section>
+
+      <section class="console" aria-label="TAC C2 and shot call">
+        <div class="c2-column">
+          <header class="section-head">
+            <div>
+              <h2 id="radio-title">Gambler</h2>
+              <p class="section-note"><abbr title="Tactical Command and Control">TAC C2</abbr>, <abbr title="Ultra High Frequency">UHF</abbr></p>
+            </div>
+            <span class="link-state" id="c2-state">
+              <span id="c2-state-text">Standby</span>
+            </span>
+          </header>
+
+          <div class="tasking" id="tasking">
+            <span class="tasking-label">Tasking</span>
+            <div class="tasking-body">
+              <strong id="tasking-target">Waiting for C2</strong>
+              <span id="tasking-ack">Acknowledgment: none</span>
+            </div>
+          </div>
+
+          <div
+            class="radio-log"
+            id="radio-log"
+            aria-live="polite"
+            aria-label="TAC C2 radio log"
+          >
+            <p class="radio-empty" id="radio-empty">C2の<abbr title="Picture">PICTURE</abbr>を待機中</p>
+          </div>
+
+          <footer class="section-foot">
+            <div class="foot-actions">
+              <button id="replay-c2" class="secondary-action" type="button">C2 再送</button>
+              <button id="tts-toggle" class="secondary-action" type="button" aria-pressed="true">
+                音声オン
+              </button>
+            </div>
+            <span
+              class="validation pending"
+              id="c2-validation"
+              title="シナリオ生成後にTAC C2コールを自動検証します"
+            >
+              <span id="c2-validation-text">Comms check pending</span>
+            </span>
+          </footer>
+        </div>
+
+        <div class="answer-column answer-panel">
+          <header class="section-head answer-head">
+            <div>
+              <h2 id="answer-title">Fox 3 call</h2>
+              <p class="section-note">Shot communication, AFTTP Ch.V §8</p>
+            </div>
+            <p class="tdc-status" id="tdc-status">TDC: none</p>
+          </header>
+
+          <div class="answer-stage" id="answer-stage">
+            <div class="answer-idle" id="answer-idle">
+              <p><abbr title="Situational Awareness">SA</abbr>ページで目標を<abbr title="Throttle Designator Controller">TDC</abbr>してください。</p>
+              <p class="small"><abbr title="Hostile, Ambiguous, Friendly, Unknown">HAFU</abbr>をクリックまたはタップ、矢印キーでも選択できます。</p>
+            </div>
+            <div class="answer-content" id="answer-content" hidden aria-live="polite"></div>
+          </div>
+
+          <button id="reveal-btn" class="hold-btn" type="button" aria-pressed="false">
+            <span class="hold-label">押している間、答えを表示</span>
+            <span class="hold-sub">Press and hold, or hold Space</span>
+          </button>
+
+          <details class="reading-guide" id="reading-guide">
+            <summary>読み方と結合形（答えを含む）</summary>
+            <div class="reading-guide-body" id="reading-guide-body" aria-live="polite">
+              <p class="answer-read"><abbr title="Situational Awareness">SA</abbr>ページで目標を<abbr title="Throttle Designator Controller">TDC</abbr>すると、読み方と結合形を表示します。</p>
+            </div>
+          </details>
+
+          <div class="answer-foot">
+            <button id="next-scenario" class="secondary-action" type="button">
+              次のシナリオ <kbd>N</kbd>
+            </button>
+          </div>
+
+          <p class="afttp-note">
+            TARGET指示への応答は <strong><code>TARGETED &lt;GROUP&gt;</code></strong>。FOX 3は投射時のショットコールで、
+            TARGETへの返答ではありません。AFTTP Ch.V §5dにより
+            <strong><code>TARGETED, FOX 3 …</code></strong> の<span class="nowrap">結合も可能です。</span>
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <p><abbr title="Air Force Tactics, Techniques, and Procedures">AFTTP</abbr> 3-2.8 準拠。ミサイルの射程と飛翔はシミュレートしません。</p>
+        <p>非公式トレーナー。データはブラウザ内で完結します。</p>
+      </div>
+    </footer>
+
+    <dialog id="start-dialog" class="sheet start-sheet">
+      <div class="sheet-head">
+        <div>
+          <h2>Shoot Call Trainer</h2>
+          <p class="context">F/A-18C, SA and RDR ATTK</p>
+        </div>
+      </div>
+
+      <p class="lede">
+        SAページとRDR ATTKページを読み、<abbr title="Tactical Command and Control">TAC C2</abbr>のPICTUREとTARGET指示に従って、
+        FOX 3ショットコールを組み立てます。
+      </p>
+
+      <ol class="start-steps">
+        <li>
+          <span class="step-number">01</span>
+          <div>
+            <h3>C2のPICTUREを聞く</h3>
+            <p>グループ名、ブルズアイ、高度、トラックを確認します。</p>
+          </div>
+        </li>
+        <li>
+          <span class="step-number">02</span>
+          <div>
+            <h3>SAページで目標を特定する</h3>
+            <p><abbr title="Throttle Designator Controller">TDC</abbr>を目標に合わせ、右下の<abbr title="Target Under Cursor">TUC</abbr>データからB/Eと高度を読みます。</p>
+          </div>
+        </li>
+        <li>
+          <span class="step-number">03</span>
+          <div>
+            <h3>答えボタンを長押しする</h3>
+            <p>押している間だけ模範解答とC2指示との一致判定が表示されます。</p>
+          </div>
+        </li>
+      </ol>
+
+      <p class="start-note">
+        TARGET指示への応答は <strong><code>TARGETED &lt;GROUP&gt;</code></strong>。FOX 3は投射時のショットコールで、
+        TARGETへの返答ではありません。本トレーナーでは投射時のコールを練習します。
+      </p>
+
+      <button id="start-btn" class="primary-action start-btn" type="button">
+        <span>Start</span>
+        <small id="start-sub">音声を有効にしてシナリオを開始</small>
+      </button>
+      <p class="fine">
+        ミサイルの射程と飛翔はシミュレートしません。音声はブラウザのWeb Speech APIを使用します。
+      </p>
+    </dialog>
+
+    <dialog id="help-dialog" class="sheet help-sheet">
+      <div class="sheet-head">
+        <h2>Reading and formats</h2>
+        <button class="text-action" id="help-close" type="button" aria-label="閉じる">Close</button>
+      </div>
+
+      <details open>
+        <summary>Screen reading</summary>
+        <div class="sheet-body">
+          <h3>SA page</h3>
+          <ul>
+            <li>中央が自機。初期状態は機首方位アップで、コンパスが回転します。North upにも切り替えられます。</li>
+            <li>赤いダイヤがHOSTILE。白いベクトル線は絶対トラックです。</li>
+            <li>左上のTDC BEは、TDC位置のブルズアイ基準の方位と距離です。</li>
+            <li>左下のOWN BEは、自機のブルズアイ基準の方位と距離です。答えには使いません。</li>
+            <li>右下のTUCは、TDCを合わせたグループの情報です。BEが答えに使うブルズアイ、BRAは自機基準なので混同しないこと。</li>
+          </ul>
+
+          <h3>Radar attack</h3>
+          <ul>
+            <li>常に機首アップのBスコープ。横軸は機首基準の方位、縦軸は距離です。</li>
+            <li>SAページで選んだ目標がL&amp;S（スター）になります。</li>
+            <li>左上のL&amp;S BEはL&amp;S目標のブルズアイ基準の方位と距離、TDC BEはTDCカーソル位置のブルズアイ基準の方位と距離です。答えに使うのはL&amp;S BEです。</li>
+            <li>TDCカーソルはレーダー上を動かせます。HAFUをクリックまたはタップするとL&amp;Sに指定され、TDCもその目標にスナップします。空所をクリックするとTDCだけ移動します。</li>
+            <li>DCSではL&amp;S指定中、左上のB/E表示はL&amp;S目標のB/Eに切り替わります。本トレーナーでは練習用にTDC BEも併記しています。</li>
+            <li>右上の80はレンジスケール（80 nm）です。</li>
+          </ul>
+        </div>
+      </details>
+
+      <details>
+        <summary>AFTTP exchanges</summary>
+        <div class="sheet-body">
+          <div class="call-row">
+            <span class="call-who">C2</span>
+            <p class="call-text"><code>HORNET 1-1, TARGET NORTH GROUP.</code></p>
+            <span class="call-ref">Ch.II §3a directive</span>
+          </div>
+          <div class="call-row">
+            <span class="call-who">Fighter</span>
+            <p class="call-text"><code>HORNET 1-1, TARGETED NORTH GROUP.</code></p>
+            <span class="call-ref">Ch.V §5a-b targeting</span>
+          </div>
+          <div class="call-row">
+            <span class="call-who">Fighter</span>
+            <p class="call-text"><code>HORNET 1-1, FOX 3 NORTH GROUP BULLSEYE 2-7-0/15, TWENTY-FIVE THOUSAND, HOSTILE.</code></p>
+            <span class="call-ref">Ch.V §8b shot communication</span>
+          </div>
+          <div class="call-row">
+            <span class="call-who">Fighter</span>
+            <p class="call-text"><code>HORNET 1-1, TARGETED, FOX 3 NORTH GROUP BULLSEYE 2-7-0/15, TWENTY-FIVE THOUSAND, HOSTILE.</code></p>
+            <span class="call-ref">Ch.V §5d combined</span>
+          </div>
+
+          <p class="help-note">
+            <code>SHOOT</code>は、別のグループを目標にしているときに、ミサイル投射対象を指示するfighterのコールです（Ch.V §6）。
+            C2のTARGET指示への返答ではありません。本トレーナーでは使用しません。
+          </p>
+          <p>
+            方位は磁方位として3桁、距離はnm、高度は1,000 ft単位で丸めます。<code>BULLSEYE</code>は「2-7-0/15」のように
+            数字を一桁ずつ区切って発音します。
+          </p>
+        </div>
+      </details>
+
+      <details>
+        <summary>Validation</summary>
+        <div class="sheet-body">
+          <p>
+            シナリオ生成後に、TAC C2のPICTUREとTARGETコールをグループデータと照合します。
+            グループ名、<abbr title="Bullseye">BULLSEYE</abbr>、高度、トラック、編隊ラベル、TARGET指示、模範解答の全グループ分を検証し、
+            不整合があればそのシナリオを破棄して再生成します。
+          </p>
+          <p>
+            解答ボタンを押したときにも、選択グループのショットコールがSAページのB/Eと高度に一致するか再検証します。
+            検証結果は無線パネル下部のComms checkに表示されます。
+          </p>
+          <p>
+            <a href="tests.html" target="_blank" rel="noopener">セルフテストを開く</a>
+          </p>
+        </div>
+      </details>
+
+      <details>
+        <summary>Controls</summary>
+        <div class="sheet-body">
+          <ul>
+            <li>HAFUをクリックまたはタップ、または矢印キーで目標を選択。</li>
+            <li>解答ボタンを押している間だけ模範解答を表示。Spaceキー長押しでも可。</li>
+            <li><kbd>N</kbd>で次のシナリオ。C2の再送も可能。</li>
+            <li>設定で難易度、SAページの向き、TTSの声を変更できます。</li>
+          </ul>
+        </div>
+      </details>
+
+      <p class="source">
+        <code>ATP 3-52.4/MCRP 3-20F.10/NTTP 6-02.9/AFTTP 3-2.8, 09 OCT 2024</code>。
+        本アプリは非公式の練習用ツールです。
+      </p>
+    </dialog>
+
+    <dialog id="settings-dialog" class="sheet settings-sheet">
+      <div class="sheet-head">
+        <h2>Trainer setup</h2>
+        <button class="text-action" id="settings-close" type="button" aria-label="閉じる">Close</button>
+      </div>
+
+      <form method="dialog" class="settings-form">
+        <fieldset>
+          <legend>C2 picture</legend>
+          <label class="option">
+            <input type="radio" name="difficulty" value="EASY" id="difficulty-easy" />
+            <span>
+              <strong>Easy</strong>
+              <small>全グループにB/E、高度、トラックをコール。</small>
+            </span>
+          </label>
+          <label class="option">
+            <input type="radio" name="difficulty" value="HARD" id="difficulty-hard" />
+            <span>
+              <strong>Hard</strong>
+              <small>アンカー以外のB/Eを省略。SAページと相対関係から特定。</small>
+            </span>
+          </label>
+          <p class="field-note">難易度は次のシナリオから反映されます。</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>SA page</legend>
+          <label class="option">
+            <input type="radio" name="orientation" value="HDG_UP" id="orientation-hdg" />
+            <span>
+              <strong>Heading up</strong>
+              <small>機首が上。コンパスが回転します。</small>
+            </span>
+          </label>
+          <label class="option">
+            <input type="radio" name="orientation" value="NORTH_UP" id="orientation-north" />
+            <span>
+              <strong>North up</strong>
+              <small>北が上。自機シンボルが機首方位に回転します。</small>
+            </span>
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>TAC C2 voice</legend>
+          <label class="switch-row">
+            <input type="checkbox" id="tts-enabled" />
+            <span>Web Speech APIでC2コールを読み上げる</span>
+          </label>
+          <label class="select-row">
+            <span>Voice</span>
+            <select id="voice-select"></select>
+          </label>
+          <label class="range-row">
+            <span>Rate</span>
+            <input type="range" id="speech-rate" min="0.7" max="1.1" step="0.05" />
+            <output id="speech-rate-label">0.90</output>
+          </label>
+          <button id="voice-test" class="secondary-action" type="button">声をテスト</button>
+          <p class="field-note" id="voice-hint"></p>
+        </fieldset>
+
+        <div class="settings-foot">
+          <button class="secondary-action" type="submit" value="close">閉じる</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <aside id="debug-panel" class="debug-panel" hidden></aside>
+
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>

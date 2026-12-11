@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Self Tests · Shoot Call Trainer</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #05090a;
+        --panel: #0c1416;
+        --line: #223236;
+        --green: #4dff88;
+        --green-bright: #c9ffdd;
+        --muted: #7c9890;
+        --red: #ff5a52;
+        --amber: #ffb454;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        padding: 28px;
+        background:
+          radial-gradient(900px 500px at 50% -10%, rgba(32, 77, 69, 0.35), transparent 60%),
+          var(--bg);
+        color: #d7e8df;
+        font-family: "SFMono-Regular", "Roboto Mono", Menlo, Consolas, monospace;
+      }
+      main {
+        max-width: 1000px;
+        margin: 0 auto;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 22px;
+        letter-spacing: 0.08em;
+        color: var(--green-bright);
+      }
+      .kicker {
+        margin: 0 0 18px;
+        font-size: 10px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--amber);
+      }
+      .summary {
+        padding: 18px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--panel);
+        box-shadow: 0 18px 40px rgba(0, 0, 0, 0.3);
+        margin-bottom: 18px;
+      }
+      .summary strong {
+        display: block;
+        font-size: 24px;
+        letter-spacing: 0.06em;
+        margin-bottom: 4px;
+      }
+      .pass {
+        color: var(--green);
+      }
+      .fail {
+        color: var(--red);
+      }
+      .summary span {
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 10px;
+        margin-bottom: 18px;
+      }
+      .card {
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: rgba(12, 20, 22, 0.8);
+      }
+      .card b {
+        display: block;
+        color: var(--green-bright);
+        font-size: 11px;
+        margin-bottom: 3px;
+      }
+      .card span {
+        color: var(--muted);
+        font-size: 10px;
+        line-height: 1.6;
+      }
+      pre {
+        margin: 0;
+        padding: 16px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #050b09;
+        color: #b8eacb;
+        font-size: 11px;
+        line-height: 1.6;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        max-height: 70vh;
+        overflow: auto;
+      }
+      a {
+        color: var(--green);
+      }
+      .note {
+        margin-top: 18px;
+        color: var(--muted);
+        font-size: 10px;
+        line-height: 1.7;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>SHOOT CALL TRAINER · SELF TESTS</h1>
+      <p class="kicker">TAC C2 post-generation validation · AFTTP 3-2.8</p>
+      <div class="summary" id="summary">
+        <strong id="summary-title">RUNNING…</strong>
+        <span id="summary-detail">シナリオ生成とTAC C2コールの検証を実行中です。</span>
+      </div>
+      <div class="grid">
+        <div class="card">
+          <b>What is checked</b>
+          <span
+            >フォーメーション、グループ名、B/E、高度、トラック、編隊ラベル、TARGET指示、TTS用読み上げ、全グループの模範解答。</span
+          >
+        </div>
+        <div class="card">
+          <b>Negative tests</b>
+          <span
+            >B/E・高度・TARGET・グループ名を意図的に壊し、バリデータが検出することを確認します。</span
+          >
+        </div>
+        <div class="card">
+          <b>How to run</b>
+          <span>このページをブラウザで開くだけです。ビルドやサーバー側処理はありません。</span>
+        </div>
+      </div>
+      <pre id="output">Running…</pre>
+      <p class="note">
+        <a href="./">← トレーナーに戻る</a> · 結果はページタイトルにも PASS / FAIL として反映されます。
+      </p>
+    </main>
+    <script type="module" src="tests.js"></script>
+  </body>
+</html>

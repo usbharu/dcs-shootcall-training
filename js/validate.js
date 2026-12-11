@@ -1,0 +1,630 @@
+import {
+  angleDelta,
+  bearingBetween,
+  cartesianToPolar,
+  compass8,
+  rangeBetween,
+  subtractVec,
+  unitFromPolar,
+} from './geometry.js';
+import {
+  buildC2Messages,
+  buildFormationCall,
+  buildShotCall,
+  buildTargetingAck,
+  resolveTrackMode,
+} from './calls.js';
+import {
+  formatAltitudeWords,
+  formatBullseyeDigits,
+  formatBullseyeForSpeech,
+  formatBullseyeShort,
+  formatCallsignForSpeech,
+  integerToWords,
+} from './format.js';
+
+const TOLERANCE_NM = 0.9;
+const FORBIDDEN_TOKENS = ['undefined', 'NaN', '[object', 'null'];
+
+function forbiddenToken(value) {
+  if (typeof value !== 'string') return null;
+  return FORBIDDEN_TOKENS.find((token) => value.includes(token)) ?? null;
+}
+
+function projectOffset(formation, group) {
+  const u = unitFromPolar(formation.axisBearing);
+  const v = { x: u.y, y: -u.x };
+  const offset = subtractVec(group, formation.center);
+  return {
+    depth: offset.x * u.x + offset.y * u.y,
+    lateral: offset.x * v.x + offset.y * v.y,
+  };
+}
+
+function closeTo(actual, expected, tolerance = TOLERANCE_NM) {
+  return Math.abs(actual - expected) <= tolerance;
+}
+
+function contactsFillIn(group) {
+  if (group.contacts >= 3) {
+    return `, HEAVY, ${integerToWords(group.contacts)} CONTACTS`;
+  }
+  if (group.contacts === 2) {
+    return ', TWO CONTACTS';
+  }
+  return '';
+}
+
+function expectedGroupText(group, includeBe, trackMode) {
+  const fillIns = contactsFillIn(group);
+  const designation = includeBe
+    ? `${group.name} BULLSEYE ${formatBullseyeDigits(group.be.bearing, group.be.range)}`
+    : group.name;
+  const trackText = trackMode === 'PER_GROUP' ? `, TRACK ${group.trackName}` : '';
+  return `${designation}, ${formatAltitudeWords(group.alt)}${trackText}, HOSTILE${fillIns}.`;
+}
+
+function expectedGroupSpeak(group, includeBe, trackMode) {
+  const fillIns = contactsFillIn(group);
+  const designation = includeBe
+    ? `${group.name} BULLSEYE ${formatBullseyeForSpeech(group.be.bearing, group.be.range)}`
+    : group.name;
+  const trackText = trackMode === 'PER_GROUP' ? `, TRACK ${group.trackName}` : '';
+  return `${designation}, ${formatAltitudeWords(group.alt).toLowerCase()}${trackText}, HOSTILE${fillIns}.`;
+}
+
+function answerText(scenario, group) {
+  return `${scenario.callsign}, FOX 3 ${group.name} BULLSEYE ${formatBullseyeDigits(group.be.bearing, group.be.range)}, ${formatAltitudeWords(group.alt)}, HOSTILE.`;
+}
+
+function validateGroupNaming(scenario, addError) {
+  const { formation, groups } = scenario;
+  const names = groups.map((group) => group.name);
+  if (new Set(names).size !== names.length) {
+    addError('GROUP names are not unique');
+  }
+  if (groups.some((group) => !/^[A-Z -]+ GROUP$/.test(group.name))) {
+    addError('GROUP name is not in AFTTP cardinal/range form');
+  }
+
+  const count = (suffix) => names.filter((name) => name.endsWith(suffix)).length;
+  switch (formation.kind) {
+    case 'AZIMUTH':
+      if (names.length !== 2) addError('AZIMUTH must have two GROUPs');
+      if (count('LEAD GROUP') + count('TRAIL GROUP') + count('MIDDLE GROUP') !== 0) {
+        addError('AZIMUTH must use cardinal GROUP names');
+      }
+      break;
+    case 'RANGE':
+      if (count('LEAD GROUP') !== 1 || count('TRAIL GROUP') !== 1) {
+        addError('RANGE must use LEAD GROUP and TRAIL GROUP');
+      }
+      break;
+    case 'WALL':
+      if (names.length !== 3) addError('WALL must have three GROUPs');
+      if (count('MIDDLE GROUP') !== 1) addError('WALL must have one MIDDLE GROUP');
+      if (count('LEAD GROUP') + count('TRAIL GROUP') !== 0) {
+        addError('WALL outer GROUPs must use cardinal GROUP names');
+      }
+      break;
+    case 'VIC':
+      if (count('LEAD GROUP') !== 1 || count('TRAIL GROUP') !== 2) {
+        addError('VIC must have one LEAD GROUP and two TRAIL GROUPs');
+      }
+      break;
+    case 'CHAMPAGNE':
+      if (count('LEAD GROUP') !== 2 || count('TRAIL GROUP') !== 1) {
+        addError('CHAMPAGNE must have two LEAD GROUPs and one TRAIL GROUP');
+      }
+      break;
+    case 'BOX':
+      if (count('LEAD GROUP') !== 2 || count('TRAIL GROUP') !== 2) {
+        addError('BOX must have two LEAD GROUPs and two TRAIL GROUPs');
+      }
+      break;
+    default:
+      addError(`Unknown formation kind: ${formation.kind}`);
+  }
+
+  for (const group of groups) {
+    if (group.role === 'LEAD' && !group.name.endsWith('LEAD GROUP') && group.name !== 'LEAD GROUP') {
+      addError(`${group.name} does not match LEAD role`);
+    }
+    if (group.role === 'TRAIL' && !group.name.endsWith('TRAIL GROUP')) {
+      addError(`${group.name} does not match TRAIL role`);
+    }
+    if (group.role === 'MIDDLE' && group.name !== 'MIDDLE GROUP') {
+      addError(`${group.name} does not match MIDDLE role`);
+    }
+    if (
+      group.role === 'SIDE' &&
+      /(?:LEAD|TRAIL|MIDDLE) GROUP$/.test(group.name)
+    ) {
+      addError(`${group.name} must use a cardinal GROUP name for a SIDE role`);
+    }
+  }
+}
+
+function validateFormationGeometry(scenario, addError) {
+  const { formation, groups } = scenario;
+  const expected = [];
+  switch (formation.kind) {
+    case 'AZIMUTH':
+      expected.push(
+        { depth: 0, lateral: -formation.width / 2 },
+        { depth: 0, lateral: formation.width / 2 },
+      );
+      break;
+    case 'RANGE':
+      expected.push(
+        { depth: -formation.depth / 2, lateral: 0 },
+        { depth: formation.depth / 2, lateral: 0 },
+      );
+      break;
+    case 'WALL':
+      expected.push(
+        { depth: 0, lateral: -formation.width / 2 },
+        { depth: 0, lateral: 0 },
+        { depth: 0, lateral: formation.width / 2 },
+      );
+      break;
+    case 'VIC':
+      expected.push(
+        { depth: -formation.depth / 2, lateral: 0 },
+        { depth: formation.depth / 2, lateral: -formation.width / 2 },
+        { depth: formation.depth / 2, lateral: formation.width / 2 },
+      );
+      break;
+    case 'CHAMPAGNE':
+      expected.push(
+        { depth: -formation.depth / 2, lateral: -formation.width / 2 },
+        { depth: -formation.depth / 2, lateral: formation.width / 2 },
+        { depth: formation.depth / 2, lateral: 0 },
+      );
+      break;
+    case 'BOX':
+      expected.push(
+        { depth: -formation.depth / 2, lateral: -formation.width / 2 },
+        { depth: -formation.depth / 2, lateral: formation.width / 2 },
+        { depth: formation.depth / 2, lateral: -formation.width / 2 },
+        { depth: formation.depth / 2, lateral: formation.width / 2 },
+      );
+      break;
+    default:
+      addError(`Unknown formation kind: ${formation.kind}`);
+      return;
+  }
+
+  if (expected.length !== groups.length) {
+    addError('Formation geometry does not match GROUP count');
+    return;
+  }
+
+  for (const expectedOffset of expected) {
+    const matched = groups.some((group) => {
+      const actual = projectOffset(formation, group);
+      return (
+        closeTo(actual.depth, expectedOffset.depth) &&
+        closeTo(actual.lateral, expectedOffset.lateral)
+      );
+    });
+    if (!matched) {
+      addError(
+        `Formation geometry mismatch: expected depth ${expectedOffset.depth.toFixed(1)} lateral ${expectedOffset.lateral.toFixed(1)}`,
+      );
+    }
+  }
+
+  if (![0, 1].includes(Math.abs(formation.width) % 5)) {
+    addError('Formation width is not a 5 nm increment');
+  }
+  if (![0, 1].includes(Math.abs(formation.depth) % 5)) {
+    addError('Formation depth is not a 5 nm increment');
+  }
+}
+
+function validateGroups(scenario, addError, addWarning) {
+  const { groups, ownship, formation, bullseye } = scenario;
+  if (![2, 3, 4].includes(groups.length)) {
+    addError(`Expected 2-4 GROUPs, got ${groups.length}`);
+  }
+  if (formation.count !== groups.length) {
+    addError('Formation count does not match GROUP count');
+  }
+  if (formation.call !== buildFormationCall(formation)) {
+    addError('C2 formation call does not match formation data');
+  }
+
+  const ids = new Set();
+  const names = new Set();
+  const altitudes = new Set();
+  for (const group of groups) {
+    if (ids.has(group.id)) addError(`Duplicate GROUP id: ${group.id}`);
+    ids.add(group.id);
+    if (names.has(group.name)) addError(`Duplicate GROUP name: ${group.name}`);
+    names.add(group.name);
+    if (altitudes.has(group.alt)) addWarning(`Duplicate GROUP altitude: ${group.alt}`);
+    altitudes.add(group.alt);
+
+    if (group.declaration !== 'HOSTILE') {
+      addError(`${group.name} is not declared HOSTILE`);
+    }
+    if (!Number.isFinite(group.alt) || group.alt < 10000 || group.alt > 39000 || group.alt % 1000 !== 0) {
+      addError(`${group.name} altitude is invalid: ${group.alt}`);
+    }
+    if (!Number.isFinite(group.heading) || group.heading < 0 || group.heading >= 360) {
+      addError(`${group.name} heading is invalid`);
+    }
+    if (!Number.isFinite(group.speed) || group.speed < 250 || group.speed > 700) {
+      addError(`${group.name} speed is invalid`);
+    }
+    if (group.trackName !== compass8(group.heading)) {
+      addError(`${group.name} track name does not match heading`);
+    }
+    if (group.aspect === 'HOT') {
+      const losToOwn = bearingBetween(group, ownship);
+      if (Math.abs(angleDelta(group.heading, losToOwn)) > 45) {
+        addError(`${group.name} HOT aspect is stale for its heading`);
+      }
+    }
+    if (!Number.isInteger(group.contacts) || group.contacts < 1 || group.contacts > 3) {
+      addError(`${group.name} contact count is invalid`);
+    }
+
+    const saRange = rangeBetween(ownship, group);
+    const beRange = rangeBetween(bullseye, group);
+    if (Math.abs(saRange - group.rangeFromOwn) > 0.05) {
+      addError(`${group.name} rangeFromOwn is stale`);
+    }
+    if (Math.abs(beRange - group.rangeFromBullseye) > 0.05) {
+      addError(`${group.name} rangeFromBullseye is stale`);
+    }
+    if (group.rangeFromOwn < 5 || group.rangeFromOwn > 79) {
+      addError(`${group.name} is outside the 80 nm SA display`);
+    }
+    if (Math.abs(angleDelta(group.bearingFromOwn, ownship.heading)) > 69) {
+      addError(`${group.name} is outside the RDR ATTK azimuth limits`);
+    }
+    if (beRange < 6) {
+      addError(`${group.name} is too close to BULLSEYE (use AT BULLSEYE rule)`);
+    }
+
+    const roundedBe = cartesianToPolar(group.x, group.y);
+    if (Math.abs(group.be.bearing - Math.round(roundedBe.bearing) % 360) > 1) {
+      addError(`${group.name} BULLSEYE bearing is stale`);
+    }
+    if (Math.abs(group.be.range - Math.max(1, Math.round(roundedBe.range))) > 1) {
+      addError(`${group.name} BULLSEYE range is stale`);
+    }
+    const roundedBra = cartesianToPolar(group.x - ownship.x, group.y - ownship.y);
+    if (Math.abs(group.bra.bearing - Math.round(roundedBra.bearing) % 360) > 1) {
+      addError(`${group.name} BRA bearing is stale`);
+    }
+    if (Math.abs(group.bra.range - Math.max(1, Math.round(roundedBra.range))) > 1) {
+      addError(`${group.name} BRA range is stale`);
+    }
+  }
+
+  if (scenario.ownBe.bearing !== Math.round(cartesianToPolar(ownship.x, ownship.y).bearing) % 360) {
+    addError('Ownship BULLSEYE bearing is stale');
+  }
+  if (scenario.ownBe.range !== Math.max(1, Math.round(cartesianToPolar(ownship.x, ownship.y).range))) {
+    addError('Ownship BULLSEYE range is stale');
+  }
+
+  for (let i = 0; i < groups.length; i += 1) {
+    for (let j = i + 1; j < groups.length; j += 1) {
+      if (rangeBetween(groups[i], groups[j]) < 6) {
+        addError(`${groups[i].name} and ${groups[j].name} are too close together`);
+      }
+    }
+  }
+}
+
+function validateC2Messages(scenario, addError) {
+  const { groups, c2Messages, difficulty, callsign, anchorGroupId } = scenario;
+  if (!Array.isArray(c2Messages) || c2Messages.length !== 2) {
+    addError('C2 must contain exactly a PICTURE and a TARGET message');
+    return;
+  }
+  const [picture, directive] = c2Messages;
+  if (picture.kind !== 'picture' || directive.kind !== 'target') {
+    addError('C2 message order must be PICTURE then TARGET');
+  }
+  if (picture.speaker !== scenario.controller || directive.speaker !== scenario.controller) {
+    addError('C2 speaker is not the controller');
+  }
+
+  const expectedMessages = buildC2Messages(scenario, difficulty);
+  if (JSON.stringify(expectedMessages) !== JSON.stringify(c2Messages)) {
+    addError('Stored C2 messages are stale or inconsistent with scenario data');
+  }
+
+  const target = groups.find((group) => group.id === scenario.c2TargetGroupId);
+  if (!target) {
+    addError('C2 TARGET GROUP does not exist');
+    return;
+  }
+  const { trackMode, commonTrack } = resolveTrackMode(groups);
+  if (picture.trackMode !== trackMode) {
+    addError(`C2 track mode mismatch: expected ${trackMode}, got ${picture.trackMode}`);
+  }
+  if (picture.commonTrack !== commonTrack) {
+    addError('C2 common TRACK direction mismatch');
+  }
+  if (!groups.some((group) => group.id === anchorGroupId)) {
+    addError('C2 anchor GROUP does not exist');
+  }
+  if (picture.anchorGroupId !== anchorGroupId) {
+    addError('C2 PICTURE anchor does not match scenario anchor');
+  }
+
+  if (picture.groups[0]?.groupId !== anchorGroupId) {
+    addError('C2 PICTURE does not lead with the anchor GROUP');
+  }
+
+  const included = picture.groups.filter((entry) => entry.includeBe);
+  if (difficulty === 'EASY') {
+    if (included.length !== groups.length) {
+      addError('EASY PICTURE must include BULLSEYE for every GROUP');
+    }
+  } else if (included.length !== 1 || included[0].groupId !== anchorGroupId) {
+    addError('HARD PICTURE must include BULLSEYE for the anchor GROUP only');
+  }
+
+  for (const entry of picture.groups) {
+    const group = groups.find((item) => item.id === entry.groupId);
+    if (!group) {
+      addError(`C2 PICTURE references unknown GROUP: ${entry.groupId}`);
+      continue;
+    }
+    if (entry.name !== group.name) {
+      addError(`C2 GROUP name mismatch: ${entry.name} vs ${group.name}`);
+    }
+    const beDigits = formatBullseyeDigits(group.be.bearing, group.be.range);
+    const beShort = formatBullseyeShort(group.be.bearing, group.be.range);
+    const beVoice = formatBullseyeForSpeech(group.be.bearing, group.be.range);
+    if (entry.beDigits !== beDigits) addError(`${group.name} C2 BULLSEYE digits mismatch`);
+    if (entry.beShort !== beShort) addError(`${group.name} C2 BULLSEYE short mismatch`);
+    if (entry.beVoice !== beVoice) addError(`${group.name} C2 BULLSEYE voice mismatch`);
+    if (entry.altFeet !== group.alt) addError(`${group.name} C2 altitude mismatch`);
+    if (entry.altWords !== formatAltitudeWords(group.alt)) {
+      addError(`${group.name} C2 altitude words mismatch`);
+    }
+    if (entry.trackName !== compass8(group.heading)) {
+      addError(`${group.name} C2 track mismatch`);
+    }
+    if (entry.trackIncluded !== (trackMode === 'PER_GROUP')) {
+      addError(`${group.name} C2 track inclusion mismatch`);
+    }
+    if (entry.declaration !== 'HOSTILE') addError(`${group.name} C2 declaration mismatch`);
+    if (entry.fillIns !== contactsFillIn(group)) {
+      addError(`${group.name} C2 fill-in mismatch`);
+    }
+    if (entry.textLine !== expectedGroupText(group, entry.includeBe, trackMode)) {
+      addError(`${group.name} C2 text line mismatch`);
+    }
+    if (entry.speakLine !== expectedGroupSpeak(group, entry.includeBe, trackMode)) {
+      addError(`${group.name} C2 spoken line mismatch`);
+    }
+    if (!picture.text.includes(entry.textLine)) {
+      addError(`${group.name} C2 text line is missing from PICTURE`);
+    }
+    if (!picture.speak.includes(entry.speakLine)) {
+      addError(`${group.name} C2 spoken line is missing from PICTURE`);
+    }
+    if (entry.includeBe && !picture.text.includes(`BULLSEYE ${beDigits}`)) {
+      addError(`${group.name} C2 BULLSEYE is missing from PICTURE`);
+    }
+    if (entry.includeBe && !picture.speak.includes(`BULLSEYE ${beVoice}`)) {
+      addError(`${group.name} spoken BULLSEYE is missing from PICTURE`);
+    }
+  }
+
+  const formationCall = buildFormationCall(
+    scenario.formation,
+    trackMode === 'COMMON' ? commonTrack : null,
+  );
+  if (!picture.text.startsWith(`${callsign}, ${formationCall}`)) {
+    addError('C2 PICTURE does not start with the correct formation call');
+  }
+  if (!picture.speak.startsWith(`${formatCallsignForSpeech(callsign)}, ${formationCall}`)) {
+    addError('C2 PICTURE speech does not start with the correct formation call');
+  }
+  if (trackMode === 'OMIT') {
+    if (picture.text.includes('TRACK ')) addError('C2 PICTURE voices TRACK while all GROUPs are HOT');
+    if (picture.speak.includes('TRACK ')) addError('C2 PICTURE speech voices TRACK while all GROUPs are HOT');
+  } else if (trackMode === 'COMMON') {
+    const textTrackCount = picture.text.split(`TRACK ${commonTrack}`).length - 1;
+    const speakTrackCount = picture.speak.split(`TRACK ${commonTrack}`).length - 1;
+    if (textTrackCount !== 1) addError('C2 PICTURE must voice the common TRACK exactly once');
+    if (speakTrackCount !== 1) addError('C2 PICTURE speech must voice the common TRACK exactly once');
+  }
+
+  if (directive.targetGroupId !== target.id) {
+    addError('C2 TARGET directive points at the wrong GROUP');
+  }
+  if (directive.targetName !== target.name) {
+    addError('C2 TARGET directive name mismatch');
+  }
+  if (directive.text !== `${callsign}, TARGET ${target.name}.`) {
+    addError('C2 TARGET text mismatch');
+  }
+  if (directive.speak !== `${formatCallsignForSpeech(callsign)}, TARGET ${target.name}.`) {
+    addError('C2 TARGET speech mismatch');
+  }
+  if (!picture.groups.some((entry) => entry.groupId === target.id)) {
+    addError('C2 TARGET GROUP is absent from the PICTURE');
+  }
+
+  for (const message of [picture, directive]) {
+    for (const field of ['text', 'speak']) {
+      const token = forbiddenToken(message[field]);
+      if (token) addError(`C2 ${message.kind} ${field} contains forbidden token ${token}`);
+    }
+  }
+}
+
+function validateAnswers(scenario, addError) {
+  const { groups, callsign, c2TargetGroupId } = scenario;
+  const target = groups.find((group) => group.id === c2TargetGroupId);
+  if (!target) {
+    addError('Target answer cannot be built without a TARGET GROUP');
+    return;
+  }
+
+  for (const group of groups) {
+    const answer = buildShotCall(scenario, group);
+    const expected = answerText(scenario, group);
+    const stored = scenario.answers?.[group.id];
+    if (!stored) {
+      addError(`${group.name} answer is missing`);
+    } else if (JSON.stringify(stored) !== JSON.stringify(answer)) {
+      addError(`${group.name} stored answer is stale`);
+    }
+    if (answer.text !== expected) {
+      addError(`${group.name} shot call text mismatch`);
+    }
+    if (!answer.text.startsWith(`${callsign}, FOX 3 ${group.name} BULLSEYE `)) {
+      addError(`${group.name} shot call is missing a field`);
+    }
+    if (answer.beDigits !== formatBullseyeDigits(group.be.bearing, group.be.range)) {
+      addError(`${group.name} shot call BULLSEYE is wrong`);
+    }
+    if (answer.altWords !== formatAltitudeWords(group.alt)) {
+      addError(`${group.name} shot call altitude is wrong`);
+    }
+    if (answer.declaration !== 'HOSTILE') {
+      addError(`${group.name} shot call declaration is wrong`);
+    }
+    const [bearingPart, rangePart] = answer.beDigits.split('/');
+    const bearing = Number(bearingPart.replaceAll('-', ''));
+    const range = Number(rangePart);
+    if (bearing !== group.be.bearing || range !== group.be.range) {
+      addError(`${group.name} shot call BULLSEYE does not match the SA data`);
+    }
+    if (!answer.speak.includes(formatCallsignForSpeech(callsign))) {
+      addError(`${group.name} spoken shot call is missing the callsign`);
+    }
+    if (!answer.speak.includes(formatBullseyeForSpeech(group.be.bearing, group.be.range))) {
+      addError(`${group.name} spoken shot call is missing the BULLSEYE`);
+    }
+    const combinedExpected = `${callsign}, TARGETED, FOX 3 ${group.name} BULLSEYE ${answer.beDigits}, ${answer.altWords}, HOSTILE.`;
+    if (answer.combinedText !== combinedExpected) {
+      addError(`${group.name} combined TARGETED/FOX 3 call is wrong`);
+    }
+    for (const field of ['text', 'speak', 'combinedText', 'combinedSpeak']) {
+      const token = forbiddenToken(answer[field]);
+      if (token) addError(`${group.name} answer ${field} contains ${token}`);
+    }
+  }
+
+  const targetAnswer = buildShotCall(scenario, target);
+  if (!scenario.targetAnswer || JSON.stringify(scenario.targetAnswer) !== JSON.stringify(targetAnswer)) {
+    addError('Stored target answer is stale');
+  }
+  const ack = buildTargetingAck(scenario, target);
+  if (!scenario.targetingAck || JSON.stringify(scenario.targetingAck) !== JSON.stringify(ack)) {
+    addError('Stored TARGETED acknowledgment is stale');
+  }
+  if (ack.text !== `${callsign}, TARGETED ${target.name}.`) {
+    addError('TARGETED acknowledgment text mismatch');
+  }
+}
+
+export function validateC2Communications(scenario) {
+  const errors = [];
+  const warnings = [];
+  const addError = (message) => errors.push(message);
+  const addWarning = (message) => warnings.push(message);
+
+  if (!scenario || typeof scenario !== 'object') {
+    return { ok: false, errors: ['Scenario is missing'], warnings, summary: null };
+  }
+  if (!scenario.callsign || !scenario.controller) {
+    addError('Callsign or controller is missing');
+  }
+  if (!Array.isArray(scenario.groups) || scenario.groups.length === 0) {
+    return {
+      ok: false,
+      errors: [...errors, 'Scenario has no GROUPs'],
+      warnings,
+      summary: null,
+    };
+  }
+  if (!scenario.formation) {
+    return {
+      ok: false,
+      errors: [...errors, 'Scenario has no formation'],
+      warnings,
+      summary: null,
+    };
+  }
+
+  validateGroups(scenario, addError, addWarning);
+  validateGroupNaming(scenario, addError);
+  validateFormationGeometry(scenario, addError);
+  validateC2Messages(scenario, addError);
+  validateAnswers(scenario, addError);
+
+  if (scenario.validation && !scenario.validation.ok) {
+    addWarning('Scenario was previously marked invalid');
+  }
+
+  return {
+    ok: errors.length === 0,
+    errors,
+    warnings,
+    summary: {
+      seed: scenario.seed,
+      difficulty: scenario.difficulty,
+      groups: scenario.groups.length,
+      formation: scenario.formation.kind,
+      target: scenario.c2TargetName,
+      messages: scenario.c2Messages?.length ?? 0,
+      checkedAt: new Date().toISOString(),
+    },
+  };
+}
+
+export function validateShotCall(scenario, groupId) {
+  if (!scenario) {
+    return { ok: false, errors: ['Scenario is missing'], answer: null };
+  }
+  const group = scenario.groups?.find((item) => item.id === groupId);
+  if (!group) {
+    return { ok: false, errors: [`GROUP not found: ${groupId}`], answer: null };
+  }
+  const errors = [];
+  const answer = buildShotCall(scenario, group);
+  if (answer.text !== answerText(scenario, group)) {
+    errors.push('Shot call text does not match the current GROUP data');
+  }
+  if (answer.beDigits !== formatBullseyeDigits(group.be.bearing, group.be.range)) {
+    errors.push('Shot call BULLSEYE does not match the current GROUP data');
+  }
+  if (answer.altWords !== formatAltitudeWords(group.alt)) {
+    errors.push('Shot call altitude does not match the current GROUP data');
+  }
+  if (answer.declaration !== 'HOSTILE') {
+    errors.push('Shot call declaration is not HOSTILE');
+  }
+  const [bearingPart, rangePart] = answer.beDigits.split('/');
+  if (
+    Number(bearingPart.replaceAll('-', '')) !== group.be.bearing ||
+    Number(rangePart) !== group.be.range
+  ) {
+    errors.push('Shot call BULLSEYE is not the SA page B/E');
+  }
+  if (!answer.text.startsWith(`${scenario.callsign}, FOX 3 `)) {
+    errors.push('Shot call does not start with callsign and FOX 3');
+  }
+  if (!answer.text.endsWith(', HOSTILE.')) {
+    errors.push('Shot call does not end with HOSTILE');
+  }
+  const stored = scenario.answers?.[groupId];
+  if (stored && JSON.stringify(stored) !== JSON.stringify(answer)) {
+    errors.push('Shot call is stale relative to the stored scenario answer');
+  }
+  return { ok: errors.length === 0, errors, answer };
+}
