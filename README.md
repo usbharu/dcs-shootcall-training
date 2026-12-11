@@ -12,8 +12,9 @@ DCS F/A-18C の **SAページ** と **RDR ATTKページ** を模した画面で�
 - RDR ATTK左上に **L&S目標のB/E** と **TDCカーソルのB/E** を表示
 - 自機の位置・機首方位・ブルズアイ・2〜4個の HOSTILE グループをランダム生成
 - TAC C2「GAMBLER」の PICTURE と TARGET 指示を **TTS + 文字**で送信
-- 僚機「HORNET 1-2」の PICTURE 要求と、別グループへの TARGETED を交信
-- PICTURE は GAMBLER のブロードキャスト、TARGET は HORNET 1-1 宛ての指示
+- フライトリーード「-1/-3」の PICTURE 要求と、別グループへの TARGETED を交信
+- 関係のない別フライト（VIPER 2-1 など）の独立した交信も追加
+- PICTURE は GAMBLER のブロードキャスト、TARGET はプレイヤー（-2/-4）宛ての指示
 - SAページで TDC を合わせ、右下 TUC の **BE（ブルズアイ基準）**と高度を読む
 - **答えボタンで**投射時の模範解答を表示／非表示
 - ボタン下の「読み方と結合形（答えを含む）」は答えを隠した後も開ける
@@ -74,7 +75,7 @@ pnpm run deploy
 ## 使い方
 
 1. **Start** を押す（TTS のユーザー操作解錠を兼ねます）
-2. C2 の PICTURE と僚機 HORNET 1-2 の PICTURE 要求、TARGET 指示を確認する
+2. C2 の PICTURE、フライトリーードの PICTURE 要求、TARGET 指示を確認する
 3. SAページで HAFU をクリック／タップ、または矢印キーで選択する
 4. 右下 TUC の **BE** と高度、または RDR ATTK 左上の **L&S BE** を読む（**BRA は自機基準なので混同しない**）
 5. 「答えを表示」ボタンを押す（Space でも可。もう一度押すと隠れます）
@@ -83,32 +84,33 @@ pnpm run deploy
 
 C2 コールは「C2 再送」でいつでも聞き直せます。
 
-PICTURE は TAC C2 のブロードキャスト（`GAMBLER, ...`）、TARGET は指示対象のコールサイン（`HORNET 1-1, TARGET ...`）で送られます。僚機 HORNET 1-2 の TARGETED はプレイヤーとは別のグループを指すため、自分の TARGET と混同しないでください。
+PICTURE は TAC C2 のブロードキャスト（`GAMBLER, ...`）、TARGET は指示対象のコールサイン（`HORNET 1-2, TARGET ...`）で送られます。プレイヤーは **-2 か -4** の僚機、フライトリーードは **-1 か -3** です。フライトリーードの TARGETED はプレイヤーとは別のグループを指すため、自分の TARGET と混同しないでください。
 
 ## 交信フォーマット（AFTTP）
 
 - **PICTURE**: TAC C2 からの情報通報。話者であるコントローラのコールサインで始まります（`GAMBLER, FOUR GROUP BOX, ...`）。AFTTP Ch.II §3c の informative transmission と、Ch.III §9 の PICTURE 例に準拠。
-- **PICTURE request**: 僚機からコントローラへの質問形式（`GAMBLER, HORNET 1-2, PICTURE.`）。AFTTP Ch.II §3b の interrogative transmission に準拠。
-- **TARGET**: 指示対象の機体コールサインで始まる directive（`HORNET 1-1, TARGET ...`）。AFTTP Ch.II §3a に準拠。
-- **TARGETED**: 情報通報。話者自身のコールサインで始まります（`HORNET 1-2, TARGETED NORTHEAST LEAD GROUP.`）。AFTTP Ch.V §5a-b に準拠。
+- **PICTURE request**: フライトリーードからコントローラへの質問形式（`GAMBLER, HORNET 1-1, PICTURE.`）。AFTTP Ch.II §3b の interrogative transmission に準拠。
+- **TARGET**: 指示対象の機体コールサインで始まる directive（`HORNET 1-2, TARGET ...`）。AFTTP Ch.II §3a に準拠。
+- **TARGETED**: 情報通報。話者自身のコールサインで始まります（`HORNET 1-1, TARGETED NORTHEAST LEAD GROUP.`）。AFTTP Ch.V §5a-b に準拠。
+- **別フライト**: PICTURE のグループに触れない独立した informative call（`VIPER 2-1, FLIGHT, PUSHING EAST, TWENTY-FIVE THOUSAND.`）。
 
-僚機 HORNET 1-2 は、プレイヤーの C2 TARGET とは**別のグループ**に TARGETED を送ります。同じグループを指すと自分のターゲットと混同するため、意図的に分けています。
+フライトリーードは、プレイヤーの C2 TARGET とは**別のグループ**に TARGETED を送ります。同じグループを指すと自分のターゲットと混同するため、意図的に分けています。別フライトの交信も、プレイヤーのグループやターゲットには一切触れません。
 
 ## TARGET と FOX 3 の関係
 
 AFTTP 3-2.8 では、C2 の TARGET 指示への応答と、兵器投射時の FOX 3 コールは別です。
 
 ```text
-C2:          HORNET 1-1, TARGET NORTH GROUP.                 （Ch.II §3a）
-HORNET 1-1:  HORNET 1-1, TARGETED NORTH GROUP.               （Ch.V §5a-b）
-HORNET 1-1:  HORNET 1-1, FOX 3 NORTH GROUP BULLSEYE 2-7-0/15,
+C2:          HORNET 1-2, TARGET NORTH GROUP.                 （Ch.II §3a）
+HORNET 1-2:  HORNET 1-2, TARGETED NORTH GROUP.               （Ch.V §5a-b）
+HORNET 1-2:  HORNET 1-2, FOX 3 NORTH GROUP BULLSEYE 2-7-0/15,
              TWENTY-FIVE THOUSAND, HOSTILE.                    （Ch.V §8b）
 ```
 
 AFTTP Ch.V §5d により、ターゲティングと投射コールは結合できます。
 
 ```text
-HORNET 1-1, TARGETED, FOX 3 NORTH GROUP BULLSEYE 2-7-0/15,
+HORNET 1-2, TARGETED, FOX 3 NORTH GROUP BULLSEYE 2-7-0/15,
 TWENTY-FIVE THOUSAND, HOSTILE.
 ```
 
@@ -128,6 +130,9 @@ TWENTY-FIVE THOUSAND, HOSTILE.
   - B/E、高度、トラック、宣言、コンタクト数
   - C2 PICTURE の全文と TTS 読み上げ文字列
   - TARGET 指示と `TARGETED` ACK
+  - フライトリーードの PICTURE 要求と TARGETED（プレイヤーの TARGET とは別グループ）
+  - 無関係な別フライトの交信が PICTURE のグループを参照しないこと
+  - 5通の無線順序（リーード要求 → PICTURE → TARGET → リーード TARGETED → 別フライト）
   - 全グループ分の模範 FOX 3 コール
   - 古い／不整合な C2 メッセージの検出
 - 検証に失敗したシナリオは破棄し、seed を進めて再生成

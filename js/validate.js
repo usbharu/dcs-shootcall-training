@@ -11,6 +11,7 @@ import {
   buildC2Messages,
   buildFlightMessages,
   buildFormationCall,
+  buildOtherFlightMessage,
   buildShotCall,
   buildTargetingAck,
   resolveTrackMode,
@@ -470,17 +471,35 @@ function validateFlightMessages(scenario, addError) {
   const {
     groups,
     callsign,
-    wingman,
+    flightLead,
     controller,
     c2TargetGroupId,
     c2Messages,
     flightMessages,
+    otherFlight,
+    otherFlightMessage,
     radioSequence,
   } = scenario;
 
-  if (!wingman || wingman === callsign || wingman === controller) {
-    addError('Wingman callsign is missing or conflicts with the player or controller');
+  if (!flightLead || flightLead === callsign || flightLead === controller) {
+    addError('Flight lead callsign is missing or conflicts with the player or controller');
     return;
+  }
+  const playerParts = callsign.split(/[ -]/);
+  const leadParts = flightLead.split(/[ -]/);
+  const [playerBase] = playerParts;
+  const [leadBase] = leadParts;
+  const playerNumber = playerParts.at(-1);
+  const leadNumber = leadParts.at(-1);
+  if (playerBase !== leadBase) {
+    addError('Player and flight lead must share a callsign base');
+  }
+  const validPairs = [
+    ['1', '2'],
+    ['3', '4'],
+  ];
+  if (!validPairs.some(([lead, player]) => lead === leadNumber && player === playerNumber)) {
+    addError('Player must be -2 or -4 with a -1 or -3 flight lead');
   }
   if (!Array.isArray(flightMessages) || flightMessages.length !== 2) {
     addError('Flight comms must contain a PICTURE request and a TARGETED update');
@@ -491,8 +510,8 @@ function validateFlightMessages(scenario, addError) {
   if (pictureRequest.kind !== 'picture-request' || targeting.kind !== 'targeted') {
     addError('Flight comms order must be PICTURE request then TARGETED');
   }
-  if (pictureRequest.speaker !== wingman || targeting.speaker !== wingman) {
-    addError('Flight comms speaker is not the wingman');
+  if (pictureRequest.speaker !== flightLead || targeting.speaker !== flightLead) {
+    addError('Flight comms speaker is not the flight lead');
   }
 
   const expected = buildFlightMessages(scenario);
@@ -500,41 +519,76 @@ function validateFlightMessages(scenario, addError) {
     addError('Stored flight comms are stale or inconsistent with scenario data');
   }
 
-  if (pictureRequest.text !== `${controller}, ${wingman}, PICTURE.`) {
-    addError('Wingman PICTURE request text mismatch');
+  if (pictureRequest.text !== `${controller}, ${flightLead}, PICTURE.`) {
+    addError('Flight lead PICTURE request text mismatch');
   }
   if (
     pictureRequest.speak !==
-    `${formatCallsignForSpeech(controller)}, ${formatCallsignForSpeech(wingman)}, PICTURE.`
+    `${formatCallsignForSpeech(controller)}, ${formatCallsignForSpeech(flightLead)}, PICTURE.`
   ) {
-    addError('Wingman PICTURE request speech mismatch');
+    addError('Flight lead PICTURE request speech mismatch');
   }
 
   if (targeting.targetGroupId === c2TargetGroupId) {
-    addError('Wingman TARGETED must not use the player TARGET GROUP');
+    addError('Flight lead TARGETED must not use the player TARGET GROUP');
   }
-  const wingmanTarget = groups.find((group) => group.id === targeting.targetGroupId);
-  if (!wingmanTarget) {
-    addError('Wingman TARGETED GROUP does not exist');
+  const leadTarget = groups.find((group) => group.id === targeting.targetGroupId);
+  if (!leadTarget) {
+    addError('Flight lead TARGETED GROUP does not exist');
   } else {
-    if (targeting.targetName !== wingmanTarget.name) {
-      addError('Wingman TARGETED name mismatch');
+    if (targeting.targetName !== leadTarget.name) {
+      addError('Flight lead TARGETED name mismatch');
     }
-    if (targeting.text !== `${wingman}, TARGETED ${wingmanTarget.name}.`) {
-      addError('Wingman TARGETED text mismatch');
+    if (targeting.text !== `${flightLead}, TARGETED ${leadTarget.name}.`) {
+      addError('Flight lead TARGETED text mismatch');
     }
     if (
       targeting.speak !==
-      `${formatCallsignForSpeech(wingman)}, TARGETED ${wingmanTarget.name}.`
+      `${formatCallsignForSpeech(flightLead)}, TARGETED ${leadTarget.name}.`
     ) {
-      addError('Wingman TARGETED speech mismatch');
+      addError('Flight lead TARGETED speech mismatch');
     }
   }
 
-  if (!Array.isArray(radioSequence) || radioSequence.length !== 4) {
-    addError('Radio sequence must contain four transmissions');
+  if (!otherFlight?.callsign) {
+    addError('Other flight callsign is missing');
+    return;
+  }
+  if (
+    otherFlight.callsign === callsign ||
+    otherFlight.callsign === flightLead ||
+    otherFlight.callsign === controller
+  ) {
+    addError('Other flight callsign conflicts with the player, flight lead, or controller');
+  }
+  if (!otherFlightMessage || otherFlightMessage.kind !== 'flight-update') {
+    addError('Other flight update is missing');
   } else {
-    const expectedSequence = [pictureRequest, ...c2Messages, targeting];
+    const expectedOther = buildOtherFlightMessage(scenario);
+    if (JSON.stringify(expectedOther) !== JSON.stringify(otherFlightMessage)) {
+      addError('Stored other flight update is stale or inconsistent with scenario data');
+    }
+    if (otherFlightMessage.speaker !== otherFlight.callsign) {
+      addError('Other flight update speaker mismatch');
+    }
+    if (groups.some((group) => otherFlightMessage.text.includes(group.name))) {
+      addError('Other flight update must not reference a PICTURE GROUP');
+    }
+    for (const field of ['text', 'speak']) {
+      const token = forbiddenToken(otherFlightMessage[field]);
+      if (token) addError(`Other flight ${field} contains forbidden token ${token}`);
+    }
+  }
+
+  if (!Array.isArray(radioSequence) || radioSequence.length !== 5) {
+    addError('Radio sequence must contain five transmissions');
+  } else {
+    const expectedSequence = [
+      pictureRequest,
+      ...c2Messages,
+      targeting,
+      otherFlightMessage,
+    ];
     if (JSON.stringify(radioSequence) !== JSON.stringify(expectedSequence)) {
       addError('Radio sequence is stale or out of order');
     }

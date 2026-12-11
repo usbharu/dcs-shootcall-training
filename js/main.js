@@ -265,6 +265,7 @@ const RADIO_BADGES = {
   target: 'Target',
   'picture-request': 'Picture request',
   targeted: 'Targeted',
+  'flight-update': 'Flight',
 };
 
 function appendRadioMessage(message, index) {
@@ -274,7 +275,7 @@ function appendRadioMessage(message, index) {
   }
   const classes = ['radio-msg'];
   if (message.kind === 'target') classes.push('is-target');
-  if (message.kind === 'picture-request' || message.kind === 'targeted') {
+  if (message.kind === 'picture-request' || message.kind === 'targeted' || message.kind === 'flight-update') {
     classes.push('is-flight');
   }
   const article = document.createElement('article');
@@ -659,7 +660,7 @@ function renderChrome() {
     (group) => group.id === state.selectedGroupId,
   );
 
-  dom.stripCallsign.textContent = scenario?.callsign ?? 'HORNET 1-1';
+  dom.stripCallsign.textContent = scenario?.callsign ?? 'HORNET 1-2';
   dom.stripHdg.textContent = scenario ? formatBearing3(scenario.ownship.heading) : '---';
   dom.stripAlt.textContent = scenario ? formatAltitudeFull(scenario.ownship.alt) : '25,000';
   dom.stripC2.textContent = scenario?.controller ?? 'GAMBLER';

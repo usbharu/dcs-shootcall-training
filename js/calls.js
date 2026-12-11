@@ -163,42 +163,58 @@ export function buildC2Messages(scenario, difficulty = scenario.difficulty) {
 }
 
 export function buildFlightMessages(scenario) {
-  const { groups, wingman, controller, c2TargetGroupId } = scenario;
-  if (!wingman) {
-    throw new Error('Cannot build flight comms without a wingman callsign');
+  const { groups, flightLead, controller, c2TargetGroupId } = scenario;
+  if (!flightLead) {
+    throw new Error('Cannot build flight comms without a flight lead callsign');
   }
   const target = groups.find((group) => group.id === c2TargetGroupId);
   if (!target) {
     throw new Error(`C2 target group not found: ${c2TargetGroupId}`);
   }
-  const wingmanTarget = [...groups]
+  const leadTarget = [...groups]
     .filter((group) => group.id !== c2TargetGroupId)
     .sort((a, b) => a.rangeFromOwn - b.rangeFromOwn)[0];
-  if (!wingmanTarget) {
-    throw new Error('Cannot build wingman comms without a non-target GROUP');
+  if (!leadTarget) {
+    throw new Error('Cannot build flight comms without a non-target GROUP');
   }
 
   const pictureRequest = {
-    id: 'wingman-picture-request',
+    id: 'lead-picture-request',
     kind: 'picture-request',
-    speaker: wingman,
-    speakerLabel: displayCallsign(wingman),
-    text: `${controller}, ${wingman}, PICTURE.`,
-    speak: `${formatCallsignForSpeech(controller)}, ${formatCallsignForSpeech(wingman)}, PICTURE.`,
+    speaker: flightLead,
+    speakerLabel: displayCallsign(flightLead),
+    text: `${controller}, ${flightLead}, PICTURE.`,
+    speak: `${formatCallsignForSpeech(controller)}, ${formatCallsignForSpeech(flightLead)}, PICTURE.`,
   };
 
   const targeting = {
-    id: 'wingman-targeted',
+    id: 'lead-targeted',
     kind: 'targeted',
-    speaker: wingman,
-    speakerLabel: displayCallsign(wingman),
-    targetGroupId: wingmanTarget.id,
-    targetName: wingmanTarget.name,
-    text: `${wingman}, TARGETED ${wingmanTarget.name}.`,
-    speak: `${formatCallsignForSpeech(wingman)}, TARGETED ${wingmanTarget.name}.`,
+    speaker: flightLead,
+    speakerLabel: displayCallsign(flightLead),
+    targetGroupId: leadTarget.id,
+    targetName: leadTarget.name,
+    text: `${flightLead}, TARGETED ${leadTarget.name}.`,
+    speak: `${formatCallsignForSpeech(flightLead)}, TARGETED ${leadTarget.name}.`,
   };
 
   return [pictureRequest, targeting];
+}
+
+export function buildOtherFlightMessage(scenario) {
+  const callsign = scenario.otherFlight?.callsign;
+  if (!callsign) {
+    throw new Error('Cannot build other flight comms without a callsign');
+  }
+  const altWords = formatAltitudeWords(25000);
+  return {
+    id: 'other-flight-update',
+    kind: 'flight-update',
+    speaker: callsign,
+    speakerLabel: displayCallsign(callsign),
+    text: `${callsign}, FLIGHT, PUSHING EAST, ${altWords}.`,
+    speak: `${formatCallsignForSpeech(callsign)}, FLIGHT, PUSHING EAST, ${altWords.toLowerCase()}.`,
+  };
 }
 
 export function buildShotCall(scenario, group) {

@@ -19,6 +19,7 @@ import {
   buildC2Messages,
   buildFlightMessages,
   buildFormationCall,
+  buildOtherFlightMessage,
   buildShotCall,
   buildTargetingAck,
 } from './calls.js';
@@ -41,9 +42,12 @@ const ASPECTS = [
   { aspect: 'DRAG', weight: 10 },
 ];
 
-export const CALLSIGN = 'HORNET 1-1';
-export const WINGMAN = 'HORNET 1-2';
 export const CONTROLLER = 'GAMBLER';
+const PLAYER_ELEMENTS = [
+  { lead: 'HORNET 1-1', player: 'HORNET 1-2' },
+  { lead: 'HORNET 1-3', player: 'HORNET 1-4' },
+];
+const OTHER_FLIGHT_NAMES = ['VIPER', 'COBRA', 'EAGLE', 'RAPTOR'];
 
 export function randomSeed() {
   if (globalThis.crypto?.getRandomValues) {
@@ -175,6 +179,8 @@ function targetHeading(rng, ownship, position, aspect) {
 
 export function generateScenario({ seed = randomSeed(), difficulty = 'EASY' } = {}) {
   const rng = mulberry32(seed >>> 0);
+  const element = pick(rng, PLAYER_ELEMENTS);
+  const otherFlight = { callsign: `${pick(rng, OTHER_FLIGHT_NAMES)} 2-1` };
   const ownBearing = randomFloat(rng, 0, 360);
   const ownRange = randomFloat(rng, 18, 35);
   const ownPosition = polarToCartesian(ownBearing, ownRange);
@@ -184,7 +190,7 @@ export function generateScenario({ seed = randomSeed(), difficulty = 'EASY' } = 
     heading: randomFloat(rng, 0, 360),
     alt: 25000,
     speed: 420,
-    callsign: CALLSIGN,
+    callsign: element.player,
   };
 
   const formationType = chooseFormation(rng);
@@ -279,9 +285,10 @@ export function generateScenario({ seed = randomSeed(), difficulty = 'EASY' } = 
 
   const scenario = {
     seed: seed >>> 0,
-    callsign: CALLSIGN,
-    wingman: WINGMAN,
+    callsign: element.player,
+    flightLead: element.lead,
     controller: CONTROLLER,
+    otherFlight,
     difficulty,
     ownship,
     bullseye: { name: 'BULLSEYE', waypoint: 59, x: 0, y: 0 },
@@ -296,6 +303,7 @@ export function generateScenario({ seed = randomSeed(), difficulty = 'EASY' } = 
     c2TargetName: target.name,
     c2Messages: [],
     flightMessages: [],
+    otherFlightMessage: null,
     radioSequence: [],
     answers: {},
     targetAnswer: null,
@@ -305,10 +313,12 @@ export function generateScenario({ seed = randomSeed(), difficulty = 'EASY' } = 
 
   scenario.c2Messages = buildC2Messages(scenario, difficulty);
   scenario.flightMessages = buildFlightMessages(scenario);
+  scenario.otherFlightMessage = buildOtherFlightMessage(scenario);
   scenario.radioSequence = [
     scenario.flightMessages[0],
     ...scenario.c2Messages,
     scenario.flightMessages[1],
+    scenario.otherFlightMessage,
   ];
   scenario.answers = Object.fromEntries(
     groups.map((group) => [group.id, buildShotCall(scenario, group)]),

@@ -118,30 +118,57 @@ try {
         scenario.targetingAck.text === `${scenario.callsign}, TARGETED ${scenario.c2TargetName}.`,
         scenario.targetingAck.text,
       );
+      const playerSuffix = scenario.callsign.split('-').at(-1);
+      const leadSuffix = scenario.flightLead.split('-').at(-1);
       check(
-        `scenario ${seed} ${difficulty} wingman callsign`,
-        Boolean(scenario.wingman) && scenario.wingman !== scenario.callsign,
-        scenario.wingman,
+        `scenario ${seed} ${difficulty} player is a wingman`,
+        ['2', '4'].includes(playerSuffix),
+        scenario.callsign,
+      );
+      check(
+        `scenario ${seed} ${difficulty} flight lead pairs with the player`,
+        (leadSuffix === '1' && playerSuffix === '2') ||
+          (leadSuffix === '3' && playerSuffix === '4'),
+        `${scenario.flightLead} / ${scenario.callsign}`,
       );
       check(
         `scenario ${seed} ${difficulty} flight message count`,
         scenario.flightMessages.length === 2,
       );
-      const [pictureRequest, wingmanTargeted] = scenario.flightMessages;
+      const [pictureRequest, leadTargeted] = scenario.flightMessages;
       check(
-        `scenario ${seed} ${difficulty} wingman picture request`,
-        pictureRequest.text === `${scenario.controller}, ${scenario.wingman}, PICTURE.`,
+        `scenario ${seed} ${difficulty} flight lead picture request`,
+        pictureRequest.text === `${scenario.controller}, ${scenario.flightLead}, PICTURE.`,
         pictureRequest.text,
       );
       check(
-        `scenario ${seed} ${difficulty} wingman targets a different group`,
-        wingmanTargeted.targetGroupId !== scenario.c2TargetGroupId,
-        wingmanTargeted.targetName,
+        `scenario ${seed} ${difficulty} flight lead targets a different group`,
+        leadTargeted.targetGroupId !== scenario.c2TargetGroupId,
+        leadTargeted.targetName,
+      );
+      check(
+        `scenario ${seed} ${difficulty} other flight callsign`,
+        Boolean(scenario.otherFlight?.callsign) &&
+          ![scenario.callsign, scenario.flightLead, scenario.controller].includes(
+            scenario.otherFlight.callsign,
+          ),
+        scenario.otherFlight?.callsign,
+      );
+      check(
+        `scenario ${seed} ${difficulty} other flight update`,
+        scenario.otherFlightMessage?.kind === 'flight-update' &&
+          scenario.otherFlightMessage.speaker === scenario.otherFlight.callsign,
+        scenario.otherFlightMessage?.text,
+      );
+      check(
+        `scenario ${seed} ${difficulty} other flight ignores the picture groups`,
+        !scenario.groups.some((group) => scenario.otherFlightMessage.text.includes(group.name)),
+        scenario.otherFlightMessage.text,
       );
       check(
         `scenario ${seed} ${difficulty} radio sequence`,
         scenario.radioSequence.map((message) => message.kind).join(',') ===
-          'picture-request,picture,target,targeted',
+          'picture-request,picture,target,targeted,flight-update',
         scenario.radioSequence.map((message) => message.kind).join(','),
       );
 
@@ -299,7 +326,8 @@ try {
       `  picture   : ${sample.c2Messages[0].text}`,
       `  target msg: ${sample.c2Messages[1].text}`,
       `  flight    : ${sample.flightMessages[0].text}`,
-      `  wingman   : ${sample.flightMessages[1].text}`,
+      `  lead      : ${sample.flightMessages[1].text}`,
+      `  other     : ${sample.otherFlightMessage.text}`,
       `  answer    : ${sample.targetAnswer.text}`,
       `  speak     : ${sample.c2Messages[0].speak}`,
     ].join('\n');
