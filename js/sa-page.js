@@ -52,7 +52,7 @@ export class SaPage {
   setState(partial) {
     const newScenario = Boolean(partial.scenario && partial.scenario !== this.state.scenario);
     if (newScenario) {
-      const ahead = polarToCartesian(partial.scenario.ownship.heading, 10);
+      const ahead = polarToCartesian(partial.scenario.ownship.heading, 40);
       this.freeTdc = {
         x: partial.scenario.ownship.x + ahead.x,
         y: partial.scenario.ownship.y + ahead.y,
