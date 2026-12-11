@@ -585,9 +585,10 @@ function validateFlightMessages(scenario, addError) {
   } else {
     const expectedSequence = [
       pictureRequest,
-      ...c2Messages,
+      c2Messages[0],
       targeting,
       otherFlightMessage,
+      c2Messages[1],
     ];
     if (JSON.stringify(radioSequence) !== JSON.stringify(expectedSequence)) {
       addError('Radio sequence is stale or out of order');

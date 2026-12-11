@@ -168,7 +168,7 @@ try {
       check(
         `scenario ${seed} ${difficulty} radio sequence`,
         scenario.radioSequence.map((message) => message.kind).join(',') ===
-          'picture-request,picture,target,targeted,flight-update',
+          'picture-request,picture,targeted,flight-update,target',
         scenario.radioSequence.map((message) => message.kind).join(','),
       );
 

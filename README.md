@@ -94,6 +94,8 @@ PICTURE は TAC C2 のブロードキャスト（`GAMBLER, ...`）、TARGET は�
 - **TARGETED**: 情報通報。話者自身のコールサインで始まります（`HORNET 1-1, TARGETED NORTHEAST LEAD GROUP.`）。AFTTP Ch.V §5a-b に準拠。
 - **別フライト**: PICTURE のグループに触れない独立した informative call（`VIPER 2-1, FLIGHT, PUSHING EAST, TWENTY-FIVE THOUSAND.`）。
 
+無線は **リーードのPICTURE要求 → C2 PICTURE → リーードのTARGETED → 別フライト → C2 TARGET** の順で、余計な交信はPICTUREの前とTARGETの前に差し込まれます。
+
 フライトリーードは、プレイヤーの C2 TARGET とは**別のグループ**に TARGETED を送ります。同じグループを指すと自分のターゲットと混同するため、意図的に分けています。別フライトの交信も、プレイヤーのグループやターゲットには一切触れません。
 
 ## TARGET と FOX 3 の関係
@@ -132,7 +134,7 @@ TWENTY-FIVE THOUSAND, HOSTILE.
   - TARGET 指示と `TARGETED` ACK
   - フライトリーードの PICTURE 要求と TARGETED（プレイヤーの TARGET とは別グループ）
   - 無関係な別フライトの交信が PICTURE のグループを参照しないこと
-  - 5通の無線順序（リーード要求 → PICTURE → TARGET → リーード TARGETED → 別フライト）
+  - 5通の無線順序（リーード要求 → PICTURE → リーード TARGETED → 別フライト → TARGET）
   - 全グループ分の模範 FOX 3 コール
   - 古い／不整合な C2 メッセージの検出
 - 検証に失敗したシナリオは破棄し、seed を進めて再生成

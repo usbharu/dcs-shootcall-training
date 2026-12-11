@@ -316,9 +316,10 @@ export function generateScenario({ seed = randomSeed(), difficulty = 'EASY' } = 
   scenario.otherFlightMessage = buildOtherFlightMessage(scenario);
   scenario.radioSequence = [
     scenario.flightMessages[0],
-    ...scenario.c2Messages,
+    scenario.c2Messages[0],
     scenario.flightMessages[1],
     scenario.otherFlightMessage,
+    scenario.c2Messages[1],
   ];
   scenario.answers = Object.fromEntries(
     groups.map((group) => [group.id, buildShotCall(scenario, group)]),
