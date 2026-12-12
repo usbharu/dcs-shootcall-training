@@ -237,6 +237,20 @@ try {
         );
       }
 
+      for (const group of scenario.groups) {
+        check(
+          `scenario ${seed} ${difficulty} ${group.name} contact targets`,
+          Array.isArray(group.contactTargets) &&
+            group.contactTargets.length === group.contacts,
+          `${group.contactTargets?.length}/${group.contacts}`,
+        );
+        check(
+          `scenario ${seed} ${difficulty} ${group.name} target ids`,
+          new Set(group.contactTargets.map((target) => target.id)).size ===
+            group.contacts,
+        );
+      }
+
       const { trackMode, commonTrack } = resolveTrackMode(scenario.groups);
       checkEqual(
         `scenario ${seed} ${difficulty} track mode`,
@@ -290,6 +304,22 @@ try {
           answerReport.errors.join(' / '),
         );
         shotCallCount += 1;
+        for (const contact of group.contactTargets ?? []) {
+          const contactReport = validateShotCall(scenario, group.id, contact.id);
+          check(
+            `scenario ${seed} ${difficulty} ${contact.id} shot call`,
+            contactReport.ok,
+            contactReport.errors.join(' / '),
+          );
+          const contactAnswer = buildShotCall(scenario, group, contact);
+          check(
+            `scenario ${seed} ${difficulty} ${contact.id} target B/E`,
+            contactAnswer.beDigits ===
+              formatBullseyeDigits(contact.be.bearing, contact.be.range),
+            contactAnswer.beDigits,
+          );
+          shotCallCount += 1;
+        }
         const answer = buildShotCall(scenario, group);
         check(
           `scenario ${seed} ${difficulty} ${group.name} answer text`,

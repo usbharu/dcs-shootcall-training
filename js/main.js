@@ -140,6 +140,7 @@ const dom = {
 const state = {
   scenario: null,
   selectedGroupId: null,
+  selectedTargetId: null,
   c2TargetReceived: false,
   sortReceived: false,
   radarExpanded: false,
@@ -161,15 +162,15 @@ let toastTimer = null;
 const netCue = new NetCue();
 
 const saPage = new SaPage(dom.saCanvas, {
-  onSelectGroup: (groupId) => selectGroup(groupId),
+  onSelectTarget: (groupId, targetId) => selectTarget(groupId, targetId),
   onHoverGroup: () => {},
-  onStepGroup: (direction) => stepGroup(direction),
+  onStepTarget: (direction) => stepTarget(direction),
 });
 
 const radarPage = new RadarPage(dom.radarCanvas, {
-  onSelectGroup: (groupId) => selectGroup(groupId),
+  onSelectTarget: (groupId, targetId) => selectTarget(groupId, targetId),
   onHoverGroup: () => {},
-  onStepGroup: (direction) => stepGroup(direction),
+  onStepTarget: (direction) => stepTarget(direction),
 });
 
 function escapeHtml(value) {
@@ -458,6 +459,7 @@ function startNewScenario({ first = false } = {}) {
     state.scenario = scenario;
     state.scenarioNumber += 1;
     state.selectedGroupId = null;
+    state.selectedTargetId = null;
     state.c2TargetReceived = false;
     state.sortReceived = !scenario.sort;
     state.radarExpanded = false;
@@ -468,6 +470,7 @@ function startNewScenario({ first = false } = {}) {
     console.error('[TAC C2] scenario generation failed', error);
     state.scenario = null;
     state.selectedGroupId = null;
+    state.selectedTargetId = null;
     state.c2TargetReceived = false;
     state.sortReceived = false;
     state.radarExpanded = false;
@@ -505,29 +508,73 @@ function startNewScenario({ first = false } = {}) {
   playC2Sequence();
 }
 
-function stepGroup(direction) {
+function stepTarget(direction) {
   if (!state.scenario) return;
-  const groups = [...state.scenario.groups].sort(
-    (a, b) => a.rangeFromOwn - b.rangeFromOwn,
+  const targets = state.scenario.groups
+    .flatMap((group) =>
+      (group.contactTargets ?? []).map((target) => ({ group, target })),
+    )
+    .sort(
+      (a, b) =>
+        a.group.rangeFromOwn - b.group.rangeFromOwn ||
+        a.target.index - b.target.index,
+    );
+  if (!targets.length) return;
+  const currentIndex = targets.findIndex(
+    (entry) => entry.target.id === state.selectedTargetId,
   );
-  const currentIndex = groups.findIndex((group) => group.id === state.selectedGroupId);
   const nextIndex =
     currentIndex < 0
       ? 0
-      : (currentIndex + direction + groups.length) % groups.length;
-  selectGroup(groups[nextIndex].id);
+      : (currentIndex + direction + targets.length) % targets.length;
+  const entry = targets[nextIndex];
+  selectTarget(entry.group.id, entry.target.id);
+}
+
+function selectTarget(groupId, targetId) {
+  if (!state.scenario) return;
+  if (groupId === null) {
+    if (state.selectedGroupId === null && state.selectedTargetId === null) return;
+    state.selectedGroupId = null;
+    state.selectedTargetId = null;
+    state.radarExpanded = false;
+    if (state.answerVisible) hideAnswer();
+    renderChrome();
+    return;
+  }
+  const group = state.scenario.groups.find((item) => item.id === groupId);
+  if (!group) return;
+  const target =
+    group.contactTargets?.find((item) => item.id === targetId) ??
+    group.contactTargets?.[0];
+  if (!target) return;
+  if (
+    state.selectedGroupId === groupId &&
+    state.selectedTargetId === target.id
+  ) {
+    return;
+  }
+  state.selectedGroupId = groupId;
+  state.selectedTargetId = target.id;
+  if (state.answerVisible) hideAnswer();
+  renderChrome();
 }
 
 function selectGroup(groupId) {
   if (!state.scenario) return;
-  if (groupId !== null && !state.scenario.groups.some((group) => group.id === groupId)) {
+  if (groupId === null) {
+    selectTarget(null, null);
     return;
   }
-  if (state.selectedGroupId === groupId) return;
-  state.selectedGroupId = groupId;
-  if (!groupId) state.radarExpanded = false;
-  if (state.answerVisible) hideAnswer();
-  renderChrome();
+  const group = state.scenario.groups.find((item) => item.id === groupId);
+  if (!group) return;
+  const sort = state.scenario.sort;
+  const target =
+    sort && sort.targetGroupId === groupId
+      ? group.contactTargets?.find((item) => item.side === sort.playerSide) ??
+        group.contactTargets?.[0]
+      : group.contactTargets?.[0];
+  selectTarget(groupId, target?.id ?? null);
 }
 
 function renderIdleState() {
@@ -575,8 +622,8 @@ function renderIdleState() {
   `;
 }
 
-function readingGuideHtml(scenario, selected) {
-  const report = validateShotCall(scenario, selected.id);
+function readingGuideHtml(scenario, selected, targetId = null) {
+  const report = validateShotCall(scenario, selected.id, targetId);
   if (!report.ok) return null;
   const answer = report.answer;
   const reading = `${formatCallsignForSpeech(scenario.callsign)}. BULLSEYE ${answer.beDigits}, “${answer.beVoice}”. ${answer.altWords}, “${answer.altWords.toLowerCase()}”.`;
@@ -592,7 +639,10 @@ function renderReadingGuide() {
   if (!dom.readingGuideBody) return;
   const scenario = state.scenario;
   const selected = scenario?.groups.find((group) => group.id === state.selectedGroupId);
-  const guide = scenario && selected ? readingGuideHtml(scenario, selected) : null;
+  const guide =
+    scenario && selected
+      ? readingGuideHtml(scenario, selected, state.selectedTargetId)
+      : null;
   dom.readingGuideBody.innerHTML = guide
     ? `
     <p class="answer-read">読み: ${escapeHtml(guide.reading)}</p>
@@ -603,11 +653,26 @@ function renderReadingGuide() {
       : `<p class="answer-read"><abbr title="Situational Awareness">SA</abbr>ページで目標を<abbr title="Throttle Designator Controller">TDC</abbr>すると、読み方と結合形を表示します。</p>`;
 }
 
-function renderAnswer(scenario, selected, answer, matches) {
+function renderAnswer(
+  scenario,
+  selected,
+  selectedTarget,
+  answer,
+  groupMatches,
+  sortSideMatches,
+) {
   const target = scenario.groups.find((group) => group.id === scenario.c2TargetGroupId);
   const targetName = target?.name ?? '---';
+  const matches = groupMatches && sortSideMatches;
   const statusClass = matches ? 'is-match' : 'is-miss';
-  const matchText = matches ? 'C2 target と一致' : 'C2 target と不一致';
+  let matchText = 'C2 target と不一致';
+  if (groupMatches && sortSideMatches) {
+    matchText = scenario.sort
+      ? 'C2 target / L&S target と一致'
+      : 'C2 target と一致';
+  } else if (groupMatches && !sortSideMatches) {
+    matchText = 'C2 target と一致、SORT側が不一致';
+  }
   const bePattern = /(BULLSEYE )([0-9]-[0-9]-[0-9]\/[0-9]+)/;
   const answerHtml = escapeHtml(answer.text).replace(
     bePattern,
@@ -631,6 +696,14 @@ function renderAnswer(scenario, selected, answer, matches) {
           <span class="label">TDC</span>
           <span class="value">${escapeHtml(selected.name)}</span>
         </div>
+        ${
+          scenario.sort
+            ? `<div class="answer-match-row">
+          <span class="label">SORT</span>
+          <span class="value">Expected ${escapeHtml(scenario.sort.playerSide)} / L&S ${escapeHtml(selectedTarget?.side ?? '---')}</span>
+        </div>`
+            : ''
+        }
       </div>
       <span class="match-flag ${statusClass}">${matches ? 'Match' : 'Different'}</span>
     </div>
@@ -680,7 +753,11 @@ function showAnswer() {
   );
   if (!selected) return;
 
-  const report = validateShotCall(state.scenario, selected.id);
+  const report = validateShotCall(
+    state.scenario,
+    selected.id,
+    state.selectedTargetId,
+  );
   if (!report.ok) {
     console.error('[SHOT CALL VALIDATION] failed', report.errors);
     dom.answerIdle.hidden = true;
@@ -701,14 +778,32 @@ function showAnswer() {
   }
 
   state.answerVisible = true;
-  const matches = selected.id === state.scenario.c2TargetGroupId;
-  renderAnswer(state.scenario, selected, report.answer, matches);
+  const selectedTarget =
+    selected.contactTargets?.find(
+      (target) => target.id === state.selectedTargetId,
+    ) ?? selected.contactTargets?.[0] ?? null;
+  const groupMatches = selected.id === state.scenario.c2TargetGroupId;
+  const sortSideMatches =
+    !state.scenario.sort ||
+    selectedTarget?.side === state.scenario.sort.playerSide;
+  const matches = groupMatches && sortSideMatches;
+  renderAnswer(
+    state.scenario,
+    selected,
+    selectedTarget,
+    report.answer,
+    groupMatches,
+    sortSideMatches,
+  );
   setAnswerButtonState(true);
   console.info('[SHOT CALL VALIDATION] OK', {
     group: selected.name,
+    target: selectedTarget?.id ?? null,
     be: report.answer.beDigits,
     altitude: selected.alt,
     c2Target: state.scenario.c2TargetName,
+    groupMatches,
+    sortSideMatches,
     matches,
   });
   renderChrome();
@@ -802,12 +897,14 @@ function renderChrome() {
   saPage.setState({
     scenario,
     selectedGroupId: state.selectedGroupId,
+    selectedTargetId: state.selectedTargetId,
     orientation: settings.orientation,
     highlight,
   });
   radarPage.setState({
     scenario,
     selectedGroupId: state.selectedGroupId,
+    selectedTargetId: state.selectedTargetId,
     highlight,
     expanded: state.radarExpanded,
   });
@@ -836,7 +933,8 @@ function updateDebugPanel() {
     const scenario = state.scenario;
     const fresh = validateC2Communications(scenario);
     const selectedAnswer = state.selectedGroupId
-      ? scenario.answers?.[state.selectedGroupId]
+      ? scenario.contactAnswers?.[state.selectedTargetId] ??
+        scenario.answers?.[state.selectedGroupId]
       : null;
     const groupRows = scenario.groups
       .map(
@@ -1111,6 +1209,7 @@ window.__shootcall = {
   getState: () => state,
   getScenario: () => state.scenario,
   selectGroup,
+  selectTarget,
   showAnswer,
   hideAnswer,
   nextScenario: startNextScenario,

@@ -295,16 +295,53 @@ export function generateScenario({
   if (sortActive) {
     target.contacts = 2;
   }
+
+  for (const group of groups) {
+    const offsets =
+      group.contacts === 1
+        ? [0]
+        : group.contacts === 2
+          ? [-1.2, 1.2]
+          : [-1.2, 0, 1.2];
+    group.contactTargets = offsets.map((offsetNm, index) => {
+      const world = { x: group.x + offsetNm, y: group.y };
+      const bePolar = cartesianToPolar(world.x, world.y);
+      const braPolar = cartesianToPolar(
+        world.x - ownship.x,
+        world.y - ownship.y,
+      );
+      return {
+        id: `${group.id}-t${index}`,
+        groupId: group.id,
+        index,
+        side: offsetNm < 0 ? 'WESTERN' : offsetNm > 0 ? 'EASTERN' : 'CENTER',
+        offsetNm,
+        x: group.x,
+        y: group.y,
+        be: {
+          bearing: Math.round(bePolar.bearing) % 360,
+          range: Math.max(1, Math.round(bePolar.range)),
+        },
+        bra: {
+          bearing: Math.round(braPolar.bearing) % 360,
+          range: Math.max(1, Math.round(braPolar.range)),
+        },
+        alt: group.alt,
+        speed: group.speed,
+        heading: group.heading,
+        rangeFromOwn: braPolar.range,
+        bearingFromOwn: braPolar.bearing,
+      };
+    });
+  }
+
   const sort = sortActive
     ? {
         targetGroupId: target.id,
         targetName: target.name,
         playerSide: sortPlayerSide,
         otherSide: sortOtherSide,
-        contacts: [
-          { side: 'EASTERN', offsetNm: 1.2 },
-          { side: 'WESTERN', offsetNm: -1.2 },
-        ],
+        contacts: target.contactTargets,
       }
     : null;
 
@@ -349,6 +386,7 @@ export function generateScenario({
     sortMessages: [],
     radioSequence: [],
     answers: {},
+    contactAnswers: {},
     targetAnswer: null,
     targetingAck: null,
     validation: null,
@@ -370,9 +408,24 @@ export function generateScenario({
     ...scenario.sortMessages,
   ];
   scenario.answers = Object.fromEntries(
-    groups.map((group) => [group.id, buildShotCall(scenario, group)]),
+    groups.map((group) => [
+      group.id,
+      buildShotCall(scenario, group, group.contactTargets[0]),
+    ]),
   );
-  scenario.targetAnswer = buildShotCall(scenario, target);
+  scenario.contactAnswers = Object.fromEntries(
+    groups.flatMap((group) =>
+      group.contactTargets.map((contact) => [
+        contact.id,
+        buildShotCall(scenario, group, contact),
+      ]),
+    ),
+  );
+  scenario.targetAnswer = buildShotCall(
+    scenario,
+    target,
+    target.contactTargets[0],
+  );
   scenario.targetingAck = buildTargetingAck(scenario, target);
 
   return scenario;

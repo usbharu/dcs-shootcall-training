@@ -13,7 +13,6 @@ import {
   formatMach,
 } from './format.js';
 import {
-  bracketBox,
   circle,
   COLORS,
   crosshair,
@@ -33,16 +32,20 @@ const MAX_RANGE_NM = 80;
 export class SaPage {
   constructor(canvas, callbacks = {}) {
     this.canvas = canvas;
-    this.onSelectGroup = callbacks.onSelectGroup ?? (() => {});
+    this.onSelectTarget =
+      callbacks.onSelectTarget ??
+      ((groupId) => callbacks.onSelectGroup?.(groupId) ?? undefined);
     this.onHoverGroup = callbacks.onHoverGroup ?? (() => {});
-    this.onStepGroup = callbacks.onStepGroup ?? (() => {});
+    this.onStepTarget = callbacks.onStepTarget ?? (() => {});
     this.state = {
       scenario: null,
       selectedGroupId: null,
+      selectedTargetId: null,
       orientation: 'HDG_UP',
       highlight: null,
     };
     this.hoverGroupId = null;
+    this.hoverTargetId = null;
     this.freeTdc = { x: 0, y: 0 };
     this.lastSelectedGroupId = null;
     this.layout = null;
@@ -59,6 +62,7 @@ export class SaPage {
         y: partial.scenario.ownship.y + ahead.y,
       };
       this.hoverGroupId = null;
+      this.hoverTargetId = null;
       this.lastSelectedGroupId = null;
     }
     this.state = { ...this.state, ...partial };
@@ -91,6 +95,47 @@ export class SaPage {
     const scenario = this.scenario();
     if (!scenario || !this.state.selectedGroupId) return null;
     return scenario.groups.find((group) => group.id === this.state.selectedGroupId) ?? null;
+  }
+
+  contactTargets(group) {
+    return group.contactTargets?.length
+      ? group.contactTargets
+      : [
+          {
+            id: `${group.id}-t0`,
+            groupId: group.id,
+            index: 0,
+            offsetNm: 0,
+            be: group.be,
+            bra: group.bra,
+            alt: group.alt,
+            speed: group.speed,
+            heading: group.heading,
+            rangeFromOwn: group.rangeFromOwn,
+            bearingFromOwn: group.bearingFromOwn,
+          },
+        ];
+  }
+
+  selectedTarget() {
+    const group = this.selectedGroup();
+    if (!group) return null;
+    const targets = this.contactTargets(group);
+    return (
+      targets.find((target) => target.id === this.state.selectedTargetId) ??
+      targets[0] ??
+      null
+    );
+  }
+
+  contactScreen(target) {
+    const base = this.toScreen(target);
+    if (!this.layout) return base;
+    const minimum = Math.max(7, 5 * this.layout.unit);
+    const offset = target.offsetNm
+      ? Math.sign(target.offsetNm) * minimum
+      : 0;
+    return { ...base, x: base.x + offset };
   }
 
   computeLayout(size) {
@@ -164,11 +209,13 @@ export class SaPage {
     let best = null;
     let bestDistance = Infinity;
     for (const group of scenario.groups) {
-      const screen = this.toScreen(group);
-      const distance = Math.hypot(screen.x - point.x, screen.y - point.y);
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        best = group;
+      for (const target of this.contactTargets(group)) {
+        const screen = this.contactScreen(target);
+        const distance = Math.hypot(screen.x - point.x, screen.y - point.y);
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          best = { group, target };
+        }
       }
     }
     return bestDistance <= Math.max(18 * this.layout.unit, 22) ? best : null;
@@ -196,8 +243,9 @@ export class SaPage {
     });
 
     this.canvas.addEventListener('pointerleave', () => {
-      if (this.hoverGroupId) {
+      if (this.hoverGroupId || this.hoverTargetId) {
         this.hoverGroupId = null;
+        this.hoverTargetId = null;
         this.onHoverGroup(null);
         this.requestRender();
       }
@@ -209,12 +257,12 @@ export class SaPage {
       this.canvas.focus({ preventScroll: true });
       const hit = this.hitTest(event);
       if (hit) {
-        this.onSelectGroup(hit.id);
+        this.onSelectTarget(hit.group.id, hit.target.id);
         return;
       }
       const point = this.eventPoint(event);
       this.freeTdc = this.toWorld(point.x, point.y);
-      this.onSelectGroup(null);
+      this.onSelectTarget(null, null);
       this.requestRender();
     });
 
@@ -224,13 +272,15 @@ export class SaPage {
       if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
       event.preventDefault();
       const direction = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1;
-      this.onStepGroup(direction);
+      this.onStepTarget(direction);
     });
   }
 
   tdcBullseye() {
     const scenario = this.scenario();
     if (!scenario) return null;
+    const selected = this.selectedTarget();
+    if (selected) return selected.be;
     const polar = cartesianToPolar(this.freeTdc.x, this.freeTdc.y);
     return {
       bearing: Math.round(polar.bearing) % 360,
@@ -275,34 +325,51 @@ export class SaPage {
     const rankById = new Map(ranked.map((group, index) => [group.id, index + 1]));
 
     for (const group of scenario.groups) {
-      const pos = this.toScreen(group);
+      const groupPos = this.toScreen(group);
       const stemAngle = (group.heading - northOffset) * DEG;
-      const isSelected = group.id === this.state.selectedGroupId;
-      const isHover = group.id === this.hoverGroupId;
-      vectorStem(ctx, pos.x, pos.y, stemAngle, 12 * u, {
+      const isSelectedGroup = group.id === this.state.selectedGroupId;
+      vectorStem(ctx, groupPos.x, groupPos.y, stemAngle, 12 * u, {
         color: COLORS.red,
         width: 1.2 * u,
-        alpha: isSelected ? 0.95 : 0.65,
+        alpha: isSelectedGroup ? 0.95 : 0.65,
       });
-      drawHafu(ctx, pos.x, pos.y, {
-        size: 7 * u,
-        selected: isSelected,
-        hover: isHover,
-        rank: isSelected ? null : rankById.get(group.id),
-        unit: u,
-      });
-      if (isSelected || isHover) {
-        const labelSize = compact ? 11 : 10.5 * u;
-        const labelGap = compact ? 18 : 15 * u;
-        text(ctx, formatAltitudeHafu(group.alt), pos.x - labelGap, pos.y, {
-          size: labelSize,
-          color: COLORS.greenBright,
-          align: 'right',
+
+      const targets = this.contactTargets(group);
+      for (const target of targets) {
+        const pos = this.contactScreen(target);
+        const isSelected = target.id === this.state.selectedTargetId;
+        const isHover = target.id === this.hoverTargetId;
+        drawHafu(ctx, pos.x, pos.y, {
+          size: targets.length > 1 ? 5.5 * u : 7 * u,
+          selected: isSelected,
+          hover: isHover,
+          rank:
+            targets.length === 1 && !isSelected
+              ? rankById.get(group.id)
+              : null,
+          unit: u,
         });
-        text(ctx, formatMach(group.speed), pos.x + labelGap, pos.y, {
-          size: labelSize,
-          color: COLORS.greenBright,
-          align: 'left',
+        if (isSelected || isHover) {
+          const labelSize = compact ? 11 : 10.5 * u;
+          const labelGap = compact ? 18 : 15 * u;
+          text(ctx, formatAltitudeHafu(group.alt), pos.x - labelGap, pos.y, {
+            size: labelSize,
+            color: COLORS.greenBright,
+            align: 'right',
+          });
+          text(ctx, formatMach(group.speed), pos.x + labelGap, pos.y, {
+            size: labelSize,
+            color: COLORS.greenBright,
+            align: 'left',
+          });
+        }
+      }
+
+      if (targets.length > 1) {
+        text(ctx, String(rankById.get(group.id)), groupPos.x - 10 * u, groupPos.y - 10 * u, {
+          size: compact ? 10 : 9.5 * u,
+          color: COLORS.greenDim,
+          align: 'right',
         });
       }
     }
@@ -327,25 +394,18 @@ export class SaPage {
       }
     }
 
-    if (selected) {
-      const pos = this.toScreen(selected);
-      bracketBox(ctx, pos.x, pos.y, 13 * u, {
-        color: COLORS.amber,
-        width: 1.2 * u,
-        alpha: 0.95,
+    if (!this.state.selectedTargetId) {
+      const tdcPos = this.toScreen(this.freeTdc);
+      crosshair(ctx, tdcPos.x, tdcPos.y, 8 * u, {
+        color: COLORS.greenDim,
+        width: 1,
+        gap: 3 * u,
+      });
+      circle(ctx, tdcPos.x, tdcPos.y, 2.2 * u, {
+        stroke: COLORS.greenDim,
+        width: 1,
       });
     }
-
-    const tdcPos = this.toScreen(this.freeTdc);
-    crosshair(ctx, tdcPos.x, tdcPos.y, 8 * u, {
-      color: COLORS.greenDim,
-      width: 1,
-      gap: 3 * u,
-    });
-    circle(ctx, tdcPos.x, tdcPos.y, 2.2 * u, {
-      stroke: COLORS.greenDim,
-      width: 1,
-    });
 
     this.renderTopAndBottom(ctx, layout, scenario, selected, compact);
   }
@@ -453,6 +513,10 @@ export class SaPage {
   renderTopAndBottom(ctx, layout, scenario, selected, compact = false) {
     const { width, height, unit: u } = layout;
     const tdcBe = this.tdcBullseye();
+    const target = this.selectedTarget();
+    const bra = target?.bra ?? selected?.bra;
+    const be = target?.be ?? selected?.be;
+    const alt = target?.alt ?? selected?.alt;
 
     if (compact) {
       text(ctx, 'TDC BE', 12, 16, {
@@ -485,7 +549,7 @@ export class SaPage {
           size: 10,
           color: COLORS.green,
         });
-        text(ctx, `BRA ${formatBearing3(selected.bra.bearing)}/${selected.bra.range}`, width - 12, stripTop + 13, {
+        text(ctx, `BRA ${formatBearing3(bra.bearing)}/${bra.range}`, width - 12, stripTop + 13, {
           size: 9.5,
           color: COLORS.greenDim,
           align: 'right',
@@ -494,7 +558,7 @@ export class SaPage {
           size: 11,
           color: COLORS.greenDim,
         });
-        text(ctx, `${formatBearing3(selected.be.bearing)}/${selected.be.range}`, 32, stripTop + 36, {
+        text(ctx, `${formatBearing3(be.bearing)}/${be.range}`, 32, stripTop + 36, {
           size: 16,
           color: COLORS.greenBright,
           weight: 'bold',
@@ -504,7 +568,7 @@ export class SaPage {
           color: COLORS.greenDim,
           align: 'right',
         });
-        text(ctx, formatAltitudeShort(selected.alt), width - 12, stripTop + 36, {
+        text(ctx, formatAltitudeShort(alt), width - 12, stripTop + 36, {
           size: 13,
           color: COLORS.greenBright,
           align: 'right',
@@ -611,7 +675,7 @@ export class SaPage {
       });
       text(
         ctx,
-        `BRA ${formatBearing3(selected.bra.bearing)}/${selected.bra.range}  ${formatAltitudeHafu(selected.alt)}K`,
+        `BRA ${formatBearing3(bra.bearing)}/${bra.range}  ${formatAltitudeHafu(alt)}K`,
         width - 22 * u,
         boxY + 46 * u,
         {
@@ -622,7 +686,7 @@ export class SaPage {
       );
       text(
         ctx,
-        `BE ${formatBearing3(selected.be.bearing)}/${selected.be.range}`,
+        `BE ${formatBearing3(be.bearing)}/${be.range}`,
         width - 22 * u,
         boxY + 64 * u,
         {

@@ -281,14 +281,16 @@ export function buildSortMessages(scenario) {
   ];
 }
 
-export function buildShotCall(scenario, group) {
+export function buildShotCall(scenario, group, target = null) {
   if (!group) {
     throw new Error('Cannot build a shot call without a group');
   }
-  const beDigits = formatBullseyeDigits(group.be.bearing, group.be.range);
-  const beShort = formatBullseyeShort(group.be.bearing, group.be.range);
-  const beVoice = formatBullseyeForSpeech(group.be.bearing, group.be.range);
-  const altWords = formatAltitudeWords(group.alt);
+  const be = target?.be ?? group.be;
+  const altFeet = target?.alt ?? group.alt;
+  const beDigits = formatBullseyeDigits(be.bearing, be.range);
+  const beShort = formatBullseyeShort(be.bearing, be.range);
+  const beVoice = formatBullseyeForSpeech(be.bearing, be.range);
+  const altWords = formatAltitudeWords(altFeet);
   const callsignSpoken = formatCallsignForSpeech(scenario.callsign);
 
   const text = `${scenario.callsign}, FOX 3 ${group.name} BULLSEYE ${beDigits}, ${altWords}, HOSTILE.`;
@@ -300,11 +302,12 @@ export function buildShotCall(scenario, group) {
 
   return {
     groupId: group.id,
+    targetId: target?.id ?? null,
     groupName: group.name,
     beDigits,
     beShort,
     beVoice,
-    altFeet: group.alt,
+    altFeet,
     altWords,
     declaration: group.declaration,
     sortedSide: sort?.playerSide ?? null,

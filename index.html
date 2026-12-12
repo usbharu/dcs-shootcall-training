@@ -275,7 +275,7 @@
             <li>TDCカーソルはレーダー上を動かせます。HAFUをクリックまたはタップするとL&amp;Sに指定され、TDCもその目標にスナップします。空所をクリックするとTDCだけ移動します。</li>
             <li>DCSではL&amp;S指定中、左上のB/E表示はL&amp;S目標のB/Eに切り替わります。本トレーナーでは練習用にTDC BEも併記しています。</li>
             <li>右上の80はレンジスケール（80 nm）です。</li>
-            <li><code>EXP</code>ボタンまたは<kbd>E</kbd>キーで、L&amp;S中心の10 nm / 20°拡大。SORT時は2接触を東西に表示し、担当側を枠で強調します。</li>
+            <li><code>EXP</code>ボタンまたは<kbd>E</kbd>キーで、L&amp;S中心の10 nm / 20°拡大。contactsを分離し、クリックでL&amp;Sを切り替えられます。</li>
           </ul>
         </div>
       </details>
@@ -325,6 +325,10 @@
           </p>
 
           <p class="help-note">
+            答え表示ではC2 targetとL&amp;S targetの一致をチェックします。SORT時は担当側（EASTERN/WESTERN）も照合します。
+          </p>
+
+          <p class="help-note">
             <code>SHOOT</code>は、別のグループを目標にしているときに、ミサイル投射対象を指示するfighterのコールです（Ch.V §6）。
             C2のTARGET指示への返答ではありません。本トレーナーでは使用しません。
           </p>
@@ -357,7 +361,8 @@
         <summary>Controls</summary>
         <div class="sheet-body">
           <ul>
-            <li>HAFUをクリックまたはタップで目標を選択。矢印キーは距離順（ランク順）に目標を送り、左/上=前、右/下=次。</li>
+            <li>HAFUをクリックまたはタップで目標を選択。矢印キーはcontact単位で距離順に目標を送り、左/上=前、右/下=次。</li>
+            <li>1グループに複数contactsがいると、SA/RDRに個別表示。EXP内でもクリックでL&amp;Sを切り替えられ、B/Eも選択contactの値になります。</li>
             <li>僚機（フライトリーード -1/-3）の PICTURE 要求と TARGETED も交信されます。TARGETED は別グループです。</li>
             <li>TAC NET/別フライトは左、イントラは右のクリック音。TAC NETのHORNETはFlight voice、C2/別フライトはC2 voice、イントラはFlight voice。</li>
             <li>SORTシナリオでは、リーードのSORT指示後に <code>SORTED &lt;SIDE&gt;, &lt;GROUP&gt;</code> を送り、FOX 3は単独でコールします。</li>

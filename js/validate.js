@@ -77,8 +77,10 @@ function expectedGroupSpeak(group, includeBe, trackMode) {
   return `${designation}, ${formatAltitudeWords(group.alt).toLowerCase()}${trackText}, HOSTILE${fillIns}.`;
 }
 
-function answerText(scenario, group) {
-  return `${scenario.callsign}, FOX 3 ${group.name} BULLSEYE ${formatBullseyeDigits(group.be.bearing, group.be.range)}, ${formatAltitudeWords(group.alt)}, HOSTILE.`;
+function answerText(scenario, group, target = null) {
+  const be = target?.be ?? group.be;
+  const alt = target?.alt ?? group.alt;
+  return `${scenario.callsign}, FOX 3 ${group.name} BULLSEYE ${formatBullseyeDigits(be.bearing, be.range)}, ${formatAltitudeWords(alt)}, HOSTILE.`;
 }
 
 function validateGroupNaming(scenario, addError) {
@@ -273,6 +275,23 @@ function validateGroups(scenario, addError, addWarning) {
     }
     if (!Number.isInteger(group.contacts) || group.contacts < 1 || group.contacts > 3) {
       addError(`${group.name} contact count is invalid`);
+    }
+    if (
+      !Array.isArray(group.contactTargets) ||
+      group.contactTargets.length !== group.contacts
+    ) {
+      addError(`${group.name} contact target count is invalid`);
+    } else {
+      const targetIds = new Set();
+      for (const target of group.contactTargets) {
+        if (target.groupId !== group.id || targetIds.has(target.id)) {
+          addError(`${group.name} contact target identity is invalid`);
+        }
+        if (!Number.isFinite(target.offsetNm) || Math.abs(target.offsetNm) > 2) {
+          addError(`${group.name} contact target offset is invalid`);
+        }
+        targetIds.add(target.id);
+      }
     }
 
     const saRange = rangeBetween(ownship, group);
@@ -728,75 +747,96 @@ function validateSort(scenario, addError) {
 
 function validateAnswers(scenario, addError) {
   const { groups, callsign, c2TargetGroupId } = scenario;
-  const target = groups.find((group) => group.id === c2TargetGroupId);
-  if (!target) {
+  const targetGroup = groups.find((group) => group.id === c2TargetGroupId);
+  if (!targetGroup) {
     addError('Target answer cannot be built without a TARGET GROUP');
     return;
   }
 
-  for (const group of groups) {
-    const answer = buildShotCall(scenario, group);
-    const expected = answerText(scenario, group);
-    const stored = scenario.answers?.[group.id];
+  const validateOne = (group, target, stored, label) => {
+    const be = target?.be ?? group.be;
+    const alt = target?.alt ?? group.alt;
+    const answer = buildShotCall(scenario, group, target);
+    const expected = answerText(scenario, group, target);
     if (!stored) {
-      addError(`${group.name} answer is missing`);
+      addError(`${label} answer is missing`);
     } else if (JSON.stringify(stored) !== JSON.stringify(answer)) {
-      addError(`${group.name} stored answer is stale`);
+      addError(`${label} stored answer is stale`);
     }
     if (answer.text !== expected) {
-      addError(`${group.name} shot call text mismatch`);
+      addError(`${label} shot call text mismatch`);
     }
     if (!answer.text.startsWith(`${callsign}, FOX 3 ${group.name} BULLSEYE `)) {
-      addError(`${group.name} shot call is missing a field`);
+      addError(`${label} shot call is missing a field`);
     }
-    if (answer.beDigits !== formatBullseyeDigits(group.be.bearing, group.be.range)) {
-      addError(`${group.name} shot call BULLSEYE is wrong`);
+    if (answer.beDigits !== formatBullseyeDigits(be.bearing, be.range)) {
+      addError(`${label} shot call BULLSEYE is wrong`);
     }
-    if (answer.altWords !== formatAltitudeWords(group.alt)) {
-      addError(`${group.name} shot call altitude is wrong`);
+    if (answer.altWords !== formatAltitudeWords(alt)) {
+      addError(`${label} shot call altitude is wrong`);
     }
     if (answer.declaration !== 'HOSTILE') {
-      addError(`${group.name} shot call declaration is wrong`);
+      addError(`${label} shot call declaration is wrong`);
     }
     const [bearingPart, rangePart] = answer.beDigits.split('/');
     const bearing = Number(bearingPart.replaceAll('-', ''));
     const range = Number(rangePart);
-    if (bearing !== group.be.bearing || range !== group.be.range) {
-      addError(`${group.name} shot call BULLSEYE does not match the SA data`);
+    if (bearing !== be.bearing || range !== be.range) {
+      addError(`${label} shot call BULLSEYE does not match the target data`);
     }
     if (!answer.speak.includes(formatCallsignForSpeech(callsign))) {
-      addError(`${group.name} spoken shot call is missing the callsign`);
+      addError(`${label} spoken shot call is missing the callsign`);
     }
-    if (!answer.speak.includes(formatBullseyeForSpeech(group.be.bearing, group.be.range))) {
-      addError(`${group.name} spoken shot call is missing the BULLSEYE`);
+    if (!answer.speak.includes(formatBullseyeForSpeech(be.bearing, be.range))) {
+      addError(`${label} spoken shot call is missing the BULLSEYE`);
     }
     const sort = scenario.sort?.targetGroupId === group.id ? scenario.sort : null;
     const sortPhrase = sort ? ` SORTED ${sort.playerSide},` : '';
     const combinedExpected = `${callsign}, TARGETED, FOX 3${sortPhrase} ${group.name} BULLSEYE ${answer.beDigits}, ${answer.altWords}, HOSTILE.`;
     if (answer.combinedText !== combinedExpected) {
-      addError(`${group.name} combined TARGETED/FOX 3 call is wrong`);
+      addError(`${label} combined TARGETED/FOX 3 call is wrong`);
     }
     if (sort && answer.text.includes('SORTED')) {
-      addError(`${group.name} standalone shot call must not embed SORTED`);
+      addError(`${label} standalone shot call must not embed SORTED`);
     }
     if (sort && !answer.combinedText.includes(`SORTED ${sort.playerSide},`)) {
-      addError(`${group.name} combined call is missing the SORT side`);
+      addError(`${label} combined call is missing the SORT side`);
     }
     for (const field of ['text', 'speak', 'combinedText', 'combinedSpeak']) {
       const token = forbiddenToken(answer[field]);
-      if (token) addError(`${group.name} answer ${field} contains ${token}`);
+      if (token) addError(`${label} answer ${field} contains ${token}`);
+    }
+  };
+
+  for (const group of groups) {
+    const firstTarget = group.contactTargets?.[0] ?? null;
+    validateOne(group, firstTarget, scenario.answers?.[group.id], group.name);
+    for (const contact of group.contactTargets ?? []) {
+      validateOne(
+        group,
+        contact,
+        scenario.contactAnswers?.[contact.id],
+        `${group.name} ${contact.id}`,
+      );
     }
   }
 
-  const targetAnswer = buildShotCall(scenario, target);
-  if (!scenario.targetAnswer || JSON.stringify(scenario.targetAnswer) !== JSON.stringify(targetAnswer)) {
+  const targetAnswer = buildShotCall(
+    scenario,
+    targetGroup,
+    targetGroup.contactTargets?.[0] ?? null,
+  );
+  if (
+    !scenario.targetAnswer ||
+    JSON.stringify(scenario.targetAnswer) !== JSON.stringify(targetAnswer)
+  ) {
     addError('Stored target answer is stale');
   }
-  const ack = buildTargetingAck(scenario, target);
+  const ack = buildTargetingAck(scenario, targetGroup);
   if (!scenario.targetingAck || JSON.stringify(scenario.targetingAck) !== JSON.stringify(ack)) {
     addError('Stored TARGETED acknowledgment is stale');
   }
-  if (ack.text !== `${callsign}, TARGETED ${target.name}.`) {
+  if (ack.text !== `${callsign}, TARGETED ${targetGroup.name}.`) {
     addError('TARGETED acknowledgment text mismatch');
   }
 }
@@ -860,7 +900,7 @@ export function validateC2Communications(scenario) {
   };
 }
 
-export function validateShotCall(scenario, groupId) {
+export function validateShotCall(scenario, groupId, targetId = null) {
   if (!scenario) {
     return { ok: false, errors: ['Scenario is missing'], answer: null };
   }
@@ -868,26 +908,34 @@ export function validateShotCall(scenario, groupId) {
   if (!group) {
     return { ok: false, errors: [`GROUP not found: ${groupId}`], answer: null };
   }
+  const target = targetId
+    ? group.contactTargets?.find((item) => item.id === targetId) ?? null
+    : group.contactTargets?.[0] ?? null;
   const errors = [];
-  const answer = buildShotCall(scenario, group);
-  if (answer.text !== answerText(scenario, group)) {
-    errors.push('Shot call text does not match the current GROUP data');
+  if (targetId && !target) {
+    errors.push(`TARGET not found: ${targetId}`);
   }
-  if (answer.beDigits !== formatBullseyeDigits(group.be.bearing, group.be.range)) {
-    errors.push('Shot call BULLSEYE does not match the current GROUP data');
+  const be = target?.be ?? group.be;
+  const alt = target?.alt ?? group.alt;
+  const answer = buildShotCall(scenario, group, target);
+  if (answer.text !== answerText(scenario, group, target)) {
+    errors.push('Shot call text does not match the current TARGET data');
   }
-  if (answer.altWords !== formatAltitudeWords(group.alt)) {
-    errors.push('Shot call altitude does not match the current GROUP data');
+  if (answer.beDigits !== formatBullseyeDigits(be.bearing, be.range)) {
+    errors.push('Shot call BULLSEYE does not match the current TARGET data');
+  }
+  if (answer.altWords !== formatAltitudeWords(alt)) {
+    errors.push('Shot call altitude does not match the current TARGET data');
   }
   if (answer.declaration !== 'HOSTILE') {
     errors.push('Shot call declaration is not HOSTILE');
   }
   const [bearingPart, rangePart] = answer.beDigits.split('/');
   if (
-    Number(bearingPart.replaceAll('-', '')) !== group.be.bearing ||
-    Number(rangePart) !== group.be.range
+    Number(bearingPart.replaceAll('-', '')) !== be.bearing ||
+    Number(rangePart) !== be.range
   ) {
-    errors.push('Shot call BULLSEYE is not the SA page B/E');
+    errors.push('Shot call BULLSEYE is not the L&S B/E');
   }
   if (!answer.text.startsWith(`${scenario.callsign}, FOX 3 `)) {
     errors.push('Shot call does not start with callsign and FOX 3');
@@ -908,9 +956,11 @@ export function validateShotCall(scenario, groupId) {
   if (sort && !scenario.sortAck) {
     errors.push('SORT acknowledgment is missing');
   }
-  const stored = scenario.answers?.[groupId];
+  const stored = target
+    ? scenario.contactAnswers?.[target.id]
+    : scenario.answers?.[groupId];
   if (stored && JSON.stringify(stored) !== JSON.stringify(answer)) {
     errors.push('Shot call is stale relative to the stored scenario answer');
   }
-  return { ok: errors.length === 0, errors, answer };
+  return { ok: errors.length === 0, errors, answer, targetId: target?.id ?? null };
 }

@@ -14,13 +14,16 @@ DCS F/A-18C の **SAページ** と **RDR ATTKページ** を模した画面で�
 - TAC C2「GAMBLER」の PICTURE と TARGET 指示を **TTS + 文字**で送信（C2/別フライトとイントラで声を分離）
 - TAC NET/別フライトは**左**、イントラは**右**のクリック音。TAC NETのHORNETはFlight voice、C2/別フライトはC2 voice（音声自体は中央）
 - フライトリーード「-1/-3」の PICTURE 要求と、別グループへの TARGETED を交信
+- 1グループの複数contactsを、SAページ / RDR ATTKページに個別ターゲットとして表示
+- L&Sはcontact単位。選択したcontactのB/Eで模範解答を生成
+- RDR ATTKの **EXP**（L&S中心10 nm拡大）でcontactsを分離し、L&Sを切り替え可能
 - 1/3の確率でSORTシナリオ。両エレメントがグループ内を東西に分担し、SORTEDを交信
-- RDR ATTKに **EXP**（L&S中心10 nm拡大）。SORT時は2接触を東西に表示
 - 関係のない別フライト（VIPER 2-1 など）の独立した交信も追加（設定でON/OFF）
 - PICTURE は GAMBLER のブロードキャスト、TARGET はプレイヤー（-2/-4）宛ての指示
 - SAページで TDC を合わせ、右下 TUC の **BE（ブルズアイ基準）**と高度を読む
 - **答えボタンで**投射時の模範解答を表示／非表示
 - ボタン下の「読み方と結合形（答えを含む）」は答えを隠した後も開ける
+- 答え表示時に **C2 target** と **L&S target（SORT側）** の一致をチェック
 - TDC を合わせたグループと C2 の TARGET グループの一致判定
 - EASY / HARD の C2 PICTURE 情報量切替（画面表記は Easy / Hard）
 - **シナリオ生成後に TAC C2 コールを自動検証**し、不整合があれば再生成
@@ -79,7 +82,7 @@ pnpm run deploy
 
 1. **Start** を押す（TTS のユーザー操作解錠を兼ねます）
 2. C2 の PICTURE、フライトリーードの PICTURE 要求、TARGET 指示を確認する（SORT時はSORT指示も）
-3. SAページで HAFU をクリック／タップ、または矢印キーで選択する（矢印は距離順、左/上=前、右/下=次）
+3. SAページで HAFU をクリック／タップ、または矢印キーで選択する（矢印はcontact単位で距離順、左/上=前、右/下=次）
 4. 右下 TUC の **BE** と高度、または RDR ATTK 左上の **L&S BE** を読む（**BRA は自機基準なので混同しない**）
 5. SORT時は RDR ATTK の **EXP**（`E`）でL&Sを拡大し、担当側を確認する
 6. 「答えを表示」ボタンを押す（Space でも可。もう一度押すと隠れます）
@@ -149,6 +152,7 @@ TWENTY-FIVE THOUSAND, HOSTILE.
   - 編隊ラベルと寸法（AZIMUTH / RANGE / WALL / VIC / CHAMPAGNE / BOX）
   - グループ名、グループ数、TARGET グループの存在
   - B/E、高度、トラック、宣言、コンタクト数
+  - 各グループのcontacts数と個別ターゲット数、ターゲットIDの一意性
   - C2 PICTURE の全文と TTS 読み上げ文字列
   - TARGET 指示と `TARGETED` ACK
   - フライトリーードの PICTURE 要求と TARGETED（プレイヤーの TARGET とは別グループ）
